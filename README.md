@@ -18,7 +18,7 @@ Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs
 
 ```bash
 python3.11 -m venv .venv && . .venv/bin/activate
-pip install openminion==0.1.24
+pip install -r requirements.txt
 python -m memorykeeper.cli audit --out out          # deterministic, free, about 1 minute
 ```
 
