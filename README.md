@@ -8,8 +8,7 @@ AgentAmnesia is a small test harness for the OpenMinion SDK. It checks session a
 
 - `session_id` alone does not carry a conversation into a new process. Pass the `thread_id` from the previous result, or use CLI `--resume`. The SDK docs call `session_id` "session continuity", so this is mostly a documentation gap. It matches the behavior reported in issue #896.
 - With `thread_id`, original facts are recalled 9/10 (0/10 with `session_id` only), on deepseek-v4-flash.
-- Corrections lead, not reproduced on a second model: on deepseek-v4-flash the old value won 6/6 answered corrections; on glm-5.3-flash both answered corrections returned the NEW value, and the SDK freshness guard refused the other 8. So the "corrections ignored" behavior is model-dependent, not an SDK verdict.
-- Corrections verdict across 3 models: old values ONLY on deepseek-v4-flash (6/6 answered). glm-5.3-flash and kimi-k3 returned the new value in every valid answer (2/2 and 3/3). The "corrections ignored" behavior is deepseek-specific.
+- Corrections verdict across 3 models (10 corrected-fact questions each, thread mode): the OLD value came back only on deepseek-v4-flash (6 of 10 answers, 0/10 correct). glm-5.3-flash: 2/10 correct, both new value, 8 guard refusals. kimi-k3: 3/10 correct, all new value, 3 confabulated, 1 missing, 3 provider errors. No model besides deepseek returned an old value, so "corrections ignored" is deepseek-specific on current evidence; the glm/kimi samples are small (2 and 3 usable answers).
 - The SDK freshness guard itself is a finding: it replaced plain recall answers with a canned "missing live-data evidence" refusal: 6/30 on deepseek-v4-flash, 8/10 updated questions on glm-5.3-flash even after one reworded retry. The harness reports the refusal rate before and after the retry and keeps guard refusals as their own bucket.
 - `memctl` is unusable on the released 0.1.24: it requires a `memory.yaml` that no setup path generates, and there is no `memctl init` (repro: `OPENMINION_HOME=$(mktemp -d)/om memctl stats` -> FileNotFoundError). Already fixed on the dev branch (default-config fallback), so not reported upstream.
 - Auto-memory stores decision records, not user facts.
@@ -62,6 +61,10 @@ A local capture server sits between OpenMinion and the model and counts how many
 
 - Issue [#941](https://github.com/openminion/openminion/issues/941): `Agent.run()` has no resume option (the API gap this project documented).
 - Fix PR [#942](https://github.com/openminion/openminion/pull/942): adds `resume=True` to `Agent.run()`/`run_stream()` (CLI `--resume` parity), 3 new tests, one-command repro. Pending review.
+- Issue [#943](https://github.com/openminion/openminion/issues/943): a timed-out turn persists its message and events under a real thread id, but `TurnTimeoutError` carries no `session_id`/`thread_id`, so the partial turn is unrecoverable from the API.
+- Fix PR [#945](https://github.com/openminion/openminion/pull/945): the timeout error now carries both, recovered best-effort from the session store. New test fails before, passes after. Pending review.
+- Issue [#944](https://github.com/openminion/openminion/issues/944): a `thread_id` minted by another session is silently accepted and runs with no history, tagged with the foreign thread id.
+- Fix PR [#946](https://github.com/openminion/openminion/pull/946): runtime-minted thread ids are validated against the session/conversation and rejected with `TurnRequestError`; custom labels unchanged. Pending review.
 
 ## Error handling
 
@@ -77,10 +80,10 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Focus | memory + session continuity, deep | one probe per building block, broad | release triage + 6 runtime probes |
 | SDK version | 0.1.24 | 0.1.8 (pinned) | 0.1.24 |
 | How it proves | capture server counts model requests containing the fact | redacted HTTP traces, issue drafts | live receipts + loopback fault probes |
-| Scored recall (30 questions, facts/corrections/traps) | yes, two modes, two models | no | no |
+| Scored recall (30 questions, facts/corrections/traps) | yes, two modes, three models | no | no |
 | Memory records (expiry, GC, memctl, scopes, auto-memory content) | yes | partially (memory block) | no |
 | session_id vs thread_id | yes (also covered by MinionProbe #324/#541 and Minionbench Ops) | yes | yes |
-| Upstream impact | findings documented, none filed yet | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
+| Upstream impact | 3 issues filed (#941, #943, #944) + 3 fix PRs open (#942, #945, #946), pending review | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
 
 Session resumption overlap is acknowledged: MinionProbe (#324, #541) and Minionbench Ops both cover it. AgentAmnesia's distinct parts are the payload-per-request proof, the scored corrections/traps recall, and the memory-record tests.
 
