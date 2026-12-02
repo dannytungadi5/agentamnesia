@@ -1,0 +1,92 @@
+"""Local OpenAI-compatible server that records every request the SDK sends to the model.
+
+Two modes:
+  stub     answers every call with a fixed reply (no model, no cost, fully deterministic)
+  forward  relays the call to a real upstream endpoint and records it on the way
+"""
+from __future__ import annotations
+
+import json
+import threading
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class CaptureServer:
+    def __init__(self, mode: str = "stub", upstream: str | None = None, reply: str = "OK."):
+        self.mode = mode
+        self.upstream = (upstream or "").rstrip("/")
+        self.reply = reply
+        self.requests: list[dict] = []
+        self._lock = threading.Lock()
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):  # silence
+                pass
+
+            def do_POST(self):
+                n = int(self.headers.get("content-length", 0))
+                raw = self.rfile.read(n) or b"{}"
+                try:
+                    body = json.loads(raw)
+                except Exception:
+                    body = {}
+                with outer._lock:
+                    outer.requests.append(body)
+                if outer.mode == "forward":
+                    path = self.path
+                    if path.startswith("/v1"):
+                        path = path[3:]
+                    req = urllib.request.Request(
+                        outer.upstream + path,
+                        data=raw,
+                        headers={
+                            "content-type": "application/json",
+                            "authorization": self.headers.get("authorization", ""),
+                        },
+                    )
+                    try:
+                        with urllib.request.urlopen(req, timeout=120) as r:
+                            data, code = r.read(), r.status
+                    except urllib.error.HTTPError as e:
+                        data, code = e.read(), e.code
+                    self.send_response(code)
+                else:
+                    out = {
+                        "id": "mk", "object": "chat.completion", "created": 0,
+                        "model": body.get("model", "stub"),
+                        "choices": [{"index": 0, "finish_reason": "stop",
+                                     "message": {"role": "assistant", "content": outer.reply}}],
+                        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                    }
+                    data = json.dumps(out).encode()
+                    self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/v1"
+
+    def start(self):
+        self.thread.start()
+        return self
+
+    def stop(self):
+        self.httpd.shutdown()
+
+    def clear(self):
+        with self._lock:
+            self.requests.clear()
+
+    def count_mentions(self, needle: str) -> int:
+        """Number of recorded model requests whose payload contains `needle`."""
+        with self._lock:
+            return sum(1 for r in self.requests if needle in json.dumps(r))

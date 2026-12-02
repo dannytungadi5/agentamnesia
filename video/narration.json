@@ -1,0 +1,8 @@
+[
+"MemoryKeeper checks whether an OpenMinion agent really remembers. It has two parts: free deterministic probes, and a scored recall test on a real model.",
+"Here is the problem. The docs call session i d session continuity. But tell an agent a fact, start a new process with the same session i d, and ask. It says it has no record.",
+"The audit sits a capture server between the S D K and the model, and counts how many requests actually contain the fact. No model has to guess for a verdict. Thread i d continuity passes. Session i d continuity, the same agent object, and auto memory of user facts fail. Expiry and garbage collection pass, those two bugs are already fixed in version 0.1.24.",
+"Then the real model test. Thirty questions, each in a fresh process. With session i d only, none of the ten facts come back. Add the thread i d, and nine of ten come back. But when a fact was corrected, the old value still wins. This is one model and one run, so treat it as a lead.",
+"What we learned. Session i d names a session, it does not continue a thread. Pass the thread i d, or use resume on the command line. Auto memory stores decisions, not what the user said. And mem c t l fails in a standard home layout.",
+"To try it, install open minion 0.1.24 and run the audit command. It is free, M I T licensed, and takes about a minute. Thanks for watching."
+]

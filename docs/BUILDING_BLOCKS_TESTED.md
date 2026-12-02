@@ -1,0 +1,24 @@
+# Building blocks tested (OpenMinion 0.1.24)
+
+| Block | Result | Probe |
+|---|---|---|
+| `thread_id` continuity across processes | Works | P3 |
+| `session_id` continuity across processes | Does not continue a conversation; each run starts a new thread | P1 |
+| Second `run()` on the same Agent without `thread_id` | New thread | P2 |
+| CLI `run --session X` | Needs `--resume` to continue | P4 |
+| Auto-memory of user facts | Not stored; only "Decision: respond" records | P5 |
+| Inbound message stored once per turn | Works (5x duplicate from the issue not reproduced) | P6 |
+| Seeded memory record retrieval into prompt | Works | P7 |
+| Expiry on read, GC with timezone offsets | Works (#824 / #677 are fixed in 0.1.24, kept as regression checks) | P8a, P8b |
+| `memctl` in a standard home | Fails: memory.yaml not found | P9 |
+| Memory scopes | agent and session accepted; user:default and global rejected | P10 |
+
+Live recall (deepseek-v4-flash via an OpenAI-compatible endpoint, 30 questions, each in a fresh process):
+
+| Route | Correct | Confabulated | Missing | SDK guard refusal |
+|---|---|---|---|---|
+| session_id only | 9 | 0 | 14 | 7 |
+| session_id + thread_id | 18 | 6 | 0 | 6 |
+
+Facts: session only 0/10, thread 9/10. Later corrections: 0/10 in both routes. Traps (never stated): 9/10 abstain in both.
+Full per-probe output: `out/AUDIT_REPORT.md`, `out/RECALL_REPORT.md`, `out/*.jsonl`.

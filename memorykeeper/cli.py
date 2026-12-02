@@ -1,0 +1,41 @@
+"""memorykeeper audit | recall"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+from . import probes, report
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="memorykeeper", description="Measure OpenMinion session and memory reliability.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("audit", help="run the deterministic probes and write a report")
+    a.add_argument("--live", action="store_true", help="forward calls to a real endpoint (uses MEMORYKEEPER_API_KEY)")
+    a.add_argument("--base-url", default=os.environ.get("MEMORYKEEPER_BASE_URL"))
+    a.add_argument("--model", default=os.environ.get("MEMORYKEEPER_MODEL", "stub-model"))
+    a.add_argument("--out", default="out")
+    r = sub.add_parser("recall", help="scored 30-question recall test against a real model")
+    r.add_argument("--base-url", default=os.environ.get("MEMORYKEEPER_BASE_URL"))
+    r.add_argument("--model", default=os.environ.get("MEMORYKEEPER_MODEL"))
+    r.add_argument("--mode", choices=["session", "thread"], required=True)
+    r.add_argument("--out", default="out")
+    r.add_argument("--budget", type=int, default=90, help="seconds of work per invocation (resumable)")
+    r.add_argument("--workers", type=int, default=3)
+    args = ap.parse_args(argv)
+
+    if args.cmd == "audit":
+        key = os.environ.get("MEMORYKEEPER_API_KEY", "dummy")
+        if args.live and not args.base_url:
+            sys.exit("--live needs --base-url or MEMORYKEEPER_BASE_URL")
+        mode = "forward" if args.live else "stub"
+        res = probes.run_all(mode=mode, base_url=args.base_url, model=args.model, api_key=key)
+        print(report.save(res, mode, args.model if args.live else "stub (no model)", args.out))
+    else:
+        from . import recall
+        recall.run(args)
+
+
+if __name__ == "__main__":
+    main()
