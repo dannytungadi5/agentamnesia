@@ -10,7 +10,7 @@ def to_markdown(results, meta):
     c = {s: sum(1 for r in results if r["status"] == s) for s in ("PASS", "FAIL", "INFO", "ERROR")}
     scored = c["PASS"] + c["FAIL"]
     lines = [
-        "# MemoryKeeper audit report", "",
+        "# AgentAmnesia audit report", "",
         f"- OpenMinion version: {meta['openminion']}",
         f"- Run: {meta['when']}  |  mode: {meta['mode']}  |  model: {meta['model']}",
         f"- Result: **{c['PASS']} of {scored} checks pass**, {c['FAIL']} fail, {c['INFO']} info"

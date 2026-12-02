@@ -1,7 +1,7 @@
-# MemoryKeeper audit report
+# AgentAmnesia audit report
 
 - OpenMinion version: 0.1.24
-- Run: 2026-12-02 16:24 UTC  |  mode: stub  |  model: stub (no model)
+- Run: 2026-12-02 17:27 UTC  |  mode: stub  |  model: stub (no model)
 - Result: **5 of 10 checks pass**, 5 fail, 1 info
 
 | ID | Check | Status | Upstream refs |
@@ -68,7 +68,7 @@
 ### P9 memctl works in a standard home layout  [FAIL]
 
 - Expectation: memctl stats runs after normal setup.
-- Observed: exit code 1. Tail: ╰──────────────────────────────────────────────────────────────────────────────╯ FileNotFoundError: config file not found: /tmp/mk-home-s8b11emv/om/memory.yaml 
+- Observed: exit code 1. Tail: ╰──────────────────────────────────────────────────────────────────────────────╯ FileNotFoundError: config file not found: /tmp/mk-home-ensbbhbm/om/memory.yaml 
 
 ### P10 Accepted memory scopes  [INFO]
 

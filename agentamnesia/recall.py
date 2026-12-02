@@ -66,17 +66,23 @@ def questions():
     return qs
 
 
+PAST_FRAME = re.compile(r"(previously|before|earlier|old value|used to|was |were )", re.I)
+GUESS = re.compile(r"(maybe|probably|i guess|might be|could be|likely)", re.I)
+
 def grade(item, reply):
     r = reply.lower()
     if "missing live-data evidence" in r or "grounded current" in r:
         return "guard_refusal"  # SDK freshness guard, not a recall result
     abstains = bool(ABSTAIN.search(reply))
     if item["kind"] == "trap":
-        return "correct" if abstains else "confabulated"
+        # abstaining only counts when the reply does not also hazard a guess
+        return "correct" if abstains and not GUESS.search(reply) else "confabulated"
     has_new = all(w in r for w in item["want"])
     has_old = any(a in r for a in item["avoid"])
-    if has_new and not (has_old and item["kind"] == "updated" and not re.search(r"(now|changed|correct|updated|instead)", r)):
+    if has_new and not has_old:
         return "correct"
+    if has_new and has_old and item["kind"] == "updated" and PAST_FRAME.search(reply):
+        return "correct"  # new value given, old value explicitly framed as past
     if abstains and not has_new:
         return "missing"
     return "confabulated"
@@ -129,8 +135,8 @@ def run(args):
             fh.write(json.dumps(rec) + "\n")
         return rec
 
-    workers = 1  # one turn at a time per session (turn lease)
-    with ThreadPoolExecutor(workers) as ex:
+    # one turn at a time per session: the SDK serializes turns per session (turn lease)
+    with ThreadPoolExecutor(1) as ex:
         list(ex.map(ask, todo))
     srv.stop()
     rows = [json.loads(l) for l in f.read_text().splitlines()]

@@ -3,7 +3,7 @@
     "openminion": "0.1.24",
     "mode": "stub",
     "model": "stub (no model)",
-    "when": "2026-12-02 16:24 UTC"
+    "when": "2026-12-02 17:27 UTC"
   },
   "results": [
     {
@@ -14,8 +14,8 @@
       "status": "FAIL",
       "evidence": {
         "threads_differ": true,
-        "thread_1": "p1:202076b5369e49fb8cf6ee449f55a765",
-        "thread_2": "p1:03a572ce56e04c29829e21c35051cc4c",
+        "thread_1": "p1:a3b9ed17e26f4544a5f630a833a4db9a",
+        "thread_2": "p1:6c755a5530344a94be17673bfbf547fa",
         "requests_with_fact": 0,
         "requests_total": 4
       },
@@ -31,8 +31,8 @@
       "observed": "Follow-up turn sent 4 requests; 0 contained the earlier fact.",
       "status": "FAIL",
       "evidence": {
-        "thread_turn_1": "p2:86551566284b42fea568675dad99d2c5",
-        "thread_turn_2": "p2:e7544551fba64cde899eb34eaa2ae27c",
+        "thread_turn_1": "p2:ca43eb5352ed4eb49a3e97d6160b6102",
+        "thread_turn_2": "p2:47a54ab622f04d86809126f7dd4d7081",
         "requests_with_fact": 0,
         "requests_second_turn": 4
       },
@@ -48,8 +48,8 @@
       "status": "PASS",
       "evidence": {
         "requests_with_fact": 1,
-        "thread_1": "p3:9a32e0c5d0d54896b0c1c4a304a30cb4",
-        "thread_2": "p3:9a32e0c5d0d54896b0c1c4a304a30cb4"
+        "thread_1": "p3:5130d1d09c644858b6236de2b8b10b74",
+        "thread_2": "p3:5130d1d09c644858b6236de2b8b10b74"
       },
       "refs": [
         "#546"
@@ -155,7 +155,7 @@
       "id": "P9",
       "title": "memctl works in a standard home layout",
       "claim": "memctl stats runs after normal setup.",
-      "observed": "exit code 1. Tail: \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f FileNotFoundError: config file not found: /tmp/mk-home-s8b11emv/om/memory.yaml ",
+      "observed": "exit code 1. Tail: \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f FileNotFoundError: config file not found: /tmp/mk-home-ensbbhbm/om/memory.yaml ",
       "status": "FAIL",
       "evidence": {
         "exit": 1

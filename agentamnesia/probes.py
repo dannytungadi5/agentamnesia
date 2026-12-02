@@ -35,7 +35,13 @@ def run_worker(env, session, message, thread=None, message2=None):
 
 
 def _db_rows(env, table):
-    """Rows of `table` from every sqlite db in the home, keyed by db path."""
+    """Rows of `table` from every sqlite db in the home, keyed by db path.
+
+    NOTE: P5/P6 inspect the SDK sqlite storage directly (table `memory_records`)
+    because the store API cannot answer "was this exact user sentence stored".
+    Undocumented-internal dependency: if the SDK renames the table, these
+    probes will report "not stored".
+    """
     out = {}
     for p in home_dir(env).rglob("*.db"):
         try:

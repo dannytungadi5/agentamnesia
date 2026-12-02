@@ -1,7 +1,0 @@
-file 'seg1x.mp4'
-file 'seg2x.mp4'
-file 'segT.mp4'
-file 'seg3x.mp4'
-file 'seg4x.mp4'
-file 'seg5x.mp4'
-file 'seg6x.mp4'

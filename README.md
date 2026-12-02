@@ -11,12 +11,18 @@ AgentAmnesia is a small test harness for the OpenMinion SDK. It checks session a
 - Corrections lead, not reproduced on a second model: on deepseek-v4-flash the old value won 6/6 answered corrections; on glm-5.3-flash both answered corrections returned the NEW value, and the SDK freshness guard refused the other 8. So the "corrections ignored" behavior is model-dependent, not an SDK verdict.
 - Corrections verdict across 3 models: old values ONLY on deepseek-v4-flash (6/6 answered). glm-5.3-flash and kimi-k3 returned the new value in every valid answer (2/2 and 3/3). The "corrections ignored" behavior is deepseek-specific.
 - The SDK freshness guard itself is a finding: it replaced plain recall answers with a canned "missing live-data evidence" refusal: 6/30 on deepseek-v4-flash, 8/10 updated questions on glm-5.3-flash even after one reworded retry. The harness reports the refusal rate before and after the retry and keeps guard refusals as their own bucket.
-- `memctl` is unusable on a standard home: it requires a `memory.yaml` (integer `version` + `memctl` section) that no setup path generates, there is no `memctl init`, and no documented template (root cause: modules/memory/config/parser.py). Repro: `OPENMINION_HOME=$(mktemp -d)/om memctl stats` -> FileNotFoundError.
+- `memctl` is unusable on the released 0.1.24: it requires a `memory.yaml` that no setup path generates, and there is no `memctl init` (repro: `OPENMINION_HOME=$(mktemp -d)/om memctl stats` -> FileNotFoundError). Already fixed on the dev branch (default-config fallback), so not reported upstream.
 - Auto-memory stores decision records, not user facts.
 - `memctl` fails in a standard home layout (memory.yaml not found).
 - Already fixed in 0.1.24 and kept as regression checks: expiry on read and GC with timezone offsets (#824, #677). Duplicate inbound storage (reported as 5x) did not reproduce.
 
 Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs/WHAT_WE_LEARNED.md](docs/WHAT_WE_LEARNED.md), [docs/SDK_WORKFLOW.md](docs/SDK_WORKFLOW.md).
+
+## Requirements
+
+Python 3.11+ (the OpenMinion SDK requires it; 3.10 does not work).
+
+Known limitation: the capture server buffers full upstream responses, so streaming (SSE) endpoints are recorded after the final chunk, not token by token.
 
 ## Quick start
 

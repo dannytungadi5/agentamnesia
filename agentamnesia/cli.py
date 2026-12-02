@@ -22,7 +22,6 @@ def main(argv=None):
     r.add_argument("--mode", choices=["session", "thread"], required=True)
     r.add_argument("--out", default="out")
     r.add_argument("--budget", type=int, default=90, help="seconds of work per invocation (resumable)")
-    r.add_argument("--workers", type=int, default=3)
     args = ap.parse_args(argv)
 
     if args.cmd == "audit":

@@ -11,7 +11,7 @@
 | Inbound message stored once per turn | Works (5x duplicate from the issue not reproduced) | P6 |
 | Seeded memory record retrieval into prompt | Works | P7 |
 | Expiry on read, GC with timezone offsets | Works (#824 / #677 are fixed in 0.1.24, kept as regression checks) | P8a, P8b |
-| `memctl` in a standard home | Fails: memory.yaml required but never generated, no init command, no template (parser.py L58-65) | P9 |
+| `memctl` in a standard home | Fails in 0.1.24 (memory.yaml never generated); already fixed on dev (verified from source) | P9 |
 | Memory scopes | agent and session accepted; user:default and global rejected | P10 |
 
 Live recall, 30 questions, each in a fresh process. Model 1 deepseek-v4-flash (full run), model 2 glm-5.3-flash (present + updated questions):
