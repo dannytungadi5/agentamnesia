@@ -6,6 +6,7 @@
 | `session_id` continuity across processes | Does not continue a conversation; each run starts a new thread | P1 |
 | Second `run()` on the same Agent without `thread_id` | New thread | P2 |
 | CLI `run --session X` | Needs `--resume` to continue | P4 |
+| Python `Agent.run()` resume option | None exists in 0.1.24; only `thread_id` (agent.py L384-392) | P1-P4 |
 | Auto-memory of user facts | Not stored; only "Decision: respond" records | P5 |
 | Inbound message stored once per turn | Works (5x duplicate from the issue not reproduced) | P6 |
 | Seeded memory record retrieval into prompt | Works | P7 |
