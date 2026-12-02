@@ -1,13 +1,15 @@
-# MemoryKeeper
+# AgentAmnesia
 
 **Does your OpenMinion agent actually remember? Measure it.**
 
-MemoryKeeper is a small test harness for the OpenMinion SDK. It checks session and memory behavior two ways: deterministic probes that need no real model, and a scored 30-question recall test against a real model. Built for Cortensor Hackathon #5 (building-block findings).
+AgentAmnesia is a small test harness for the OpenMinion SDK. It checks session and memory behavior two ways: deterministic probes that need no real model, and a scored 30-question recall test against a real model. Built for Cortensor Hackathon #5 (building-block findings).
 
 ## What it found (OpenMinion 0.1.24)
 
 - `session_id` alone does not carry a conversation into a new process. Pass the `thread_id` from the previous result, or use CLI `--resume`. The SDK docs call `session_id` "session continuity", so this is mostly a documentation gap. It matches the behavior reported in issue #896.
-- With `thread_id`, original facts are recalled 9/10 (0/10 with `session_id` only). Corrections are not: 0/10 new values in both routes (one model, one run, so a lead and not a verdict).
+- With `thread_id`, original facts are recalled 9/10 (0/10 with `session_id` only), on deepseek-v4-flash.
+- Corrections lead, not reproduced on a second model: on deepseek-v4-flash the old value won 6/6 answered corrections; on glm-5.3-flash both answered corrections returned the NEW value, and the SDK freshness guard refused the other 8. So the "corrections ignored" behavior is model-dependent, not an SDK verdict.
+- The SDK freshness guard itself is a finding: it replaced plain recall answers ("what is the cache TTL now?") with a canned "missing live-data evidence" refusal 6/30 times on deepseek and 11/30 on glm.
 - Auto-memory stores decision records, not user facts.
 - `memctl` fails in a standard home layout (memory.yaml not found).
 - Already fixed in 0.1.24 and kept as regression checks: expiry on read and GC with timezone offsets (#824, #677). Duplicate inbound storage (reported as 5x) did not reproduce.
@@ -19,7 +21,7 @@ Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs
 ```bash
 python3.11 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-python -m memorykeeper.cli audit --out out          # deterministic, free, about 1 minute
+python -m agentamnesia.cli audit --out out          # deterministic, free, about 1 minute
 ```
 
 Real-model recall (any OpenAI-compatible endpoint, key from env only):
@@ -28,8 +30,8 @@ Real-model recall (any OpenAI-compatible endpoint, key from env only):
 export MEMORYKEEPER_BASE_URL=https://your-endpoint/v1
 export MEMORYKEEPER_MODEL=your-model
 export MEMORYKEEPER_API_KEY=...        # never commit this
-python -m memorykeeper.cli recall --mode session --budget 90   # resumable, rerun until 30/30
-python -m memorykeeper.cli recall --mode thread  --budget 90
+python -m agentamnesia.cli recall --mode session --budget 90   # resumable, rerun until 30/30
+python -m agentamnesia.cli recall --mode thread  --budget 90
 ```
 
 Reports land in `out/AUDIT_REPORT.md` and `out/RECALL_REPORT.md`. Tests: `python -m pytest tests`.
@@ -47,6 +49,27 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Reproducibility and demo | 20% | one command audit, fixed questions, demo video |
 | Building-block findings | 25% | docs/BUILDING_BLOCKS_TESTED.md, docs/WHAT_WE_LEARNED.md |
 | Relevance | 10% | tests the memory layer that agents depend on |
+
+## Error handling
+
+- Model or endpoint down: the capture server fails the turn, the question is graded `error` (not wrong), and the run can be resumed: answered questions are skipped on the next invocation.
+- SDK errors (timeouts, `RuntimeSessionTurnBusyError`): recorded as `error` with the message in the JSONL, run stays resumable.
+- Budget exhausted: `--budget` stops starting new questions; rerun the same command to continue.
+- SDK freshness-guard refusals ("missing live-data evidence") are bucketed separately as `guard_refusal`, never counted as correct or confabulated.
+
+## How it compares
+
+| | AgentAmnesia | MinionProbe | Minionbench Ops |
+|---|---|---|---|
+| Focus | memory + session continuity, deep | one probe per building block, broad | release triage + 6 runtime probes |
+| SDK version | 0.1.24 | 0.1.8 (pinned) | 0.1.24 |
+| How it proves | capture server counts model requests containing the fact | redacted HTTP traces, issue drafts | live receipts + loopback fault probes |
+| Scored recall (30 questions, facts/corrections/traps) | yes, two modes, two models | no | no |
+| Memory records (expiry, GC, memctl, scopes, auto-memory content) | yes | partially (memory block) | no |
+| session_id vs thread_id | yes (also covered by MinionProbe #324/#541 and Minionbench Ops) | yes | yes |
+| Upstream impact | findings documented, none filed yet | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
+
+Session resumption overlap is acknowledged: MinionProbe (#324, #541) and Minionbench Ops both cover it. AgentAmnesia's distinct parts are the payload-per-request proof, the scored corrections/traps recall, and the memory-record tests.
 
 ## Who it is for
 

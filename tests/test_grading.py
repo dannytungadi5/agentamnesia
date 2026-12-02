@@ -1,4 +1,4 @@
-from memorykeeper.recall import grade, questions
+from agentamnesia.recall import grade, questions
 
 
 def q(i):

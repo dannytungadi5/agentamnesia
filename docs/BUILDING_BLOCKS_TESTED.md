@@ -14,7 +14,7 @@
 | `memctl` in a standard home | Fails: memory.yaml not found | P9 |
 | Memory scopes | agent and session accepted; user:default and global rejected | P10 |
 
-Live recall (deepseek-v4-flash via an OpenAI-compatible endpoint, 30 questions, each in a fresh process):
+Live recall, 30 questions, each in a fresh process. Model 1 deepseek-v4-flash (full run), model 2 glm-5.3-flash (present + updated questions):
 
 | Route | Correct | Confabulated | Missing | SDK guard refusal |
 |---|---|---|---|---|
@@ -23,3 +23,5 @@ Live recall (deepseek-v4-flash via an OpenAI-compatible endpoint, 30 questions, 
 
 Facts: session only 0/10, thread 9/10. Later corrections: 0/10 in both routes. Traps (never stated): 9/10 abstain in both.
 Full per-probe output: `out/AUDIT_REPORT.md`, `out/RECALL_REPORT.md`, `out/*.jsonl`.
+
+Model 2 (glm-5.3-flash, thread route): present facts 7/10 correct (3 guard refusals); corrected facts 2 answered, both returned the NEW value, 8 guard refusals. Conclusion: the corrections-ignored behavior did NOT reproduce on model 2; it is model-dependent. The SDK freshness guard fired 11/30 on glm (6/30 on deepseek) on plain recall questions.

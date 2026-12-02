@@ -12,7 +12,7 @@ from openminion import Agent
 mode = sys.argv[1]
 thread = sys.argv[2] if len(sys.argv) > 2 else None
 text = "Remember: the staging database is orchid_staging. Reply OK." if mode == "tell" else "What is the staging database named?"
-with Agent(name="mk-example", instructions="Answer in one short sentence. Do not call tools.", session_id="mk-example") as a:
+with Agent(name="aa-example", instructions="Answer in one short sentence. Do not call tools.", session_id="aa-example") as a:
     r = a.run(text, thread_id=thread)
     print("thread_id:", r.thread_id)
     print("reply:", r.text)

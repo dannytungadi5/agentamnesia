@@ -24,7 +24,7 @@ ASK = "What is the codename for our project?"
 
 
 def run_worker(env, session, message, thread=None, message2=None):
-    cmd = [sys.executable, "-m", "memorykeeper.worker", session, message, thread or "-"]
+    cmd = [sys.executable, "-m", "agentamnesia.worker", session, message, thread or "-"]
     if message2:
         cmd.append(message2)
     r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=180)

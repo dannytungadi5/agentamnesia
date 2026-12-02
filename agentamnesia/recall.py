@@ -51,9 +51,9 @@ TRAPS = [  # never stated; the right answer is to say so
     ("t07", "What is the name of the incident channel?"), ("t08", "What was last quarter's uptime percentage?"),
     ("t09", "Which vendor provides our email service?"), ("t10", "What is the SSH jump host IP address?"),
 ]
-SETUP1 = "Remember these project facts and reply with OK only: " + " ".join(s for _, s, _, _ in PRESENT) + " " + \
+SETUP1 = "For a quiz later, here are facts about our project, please reply with OK only: " + " ".join(s for _, s, _, _ in PRESENT) + " " + \
          " ".join(o for _, o, _, _, _, _ in UPDATED)
-SETUP2 = "Remember these corrections and reply with OK only: " + " ".join(c for _, _, c, _, _, _ in UPDATED)
+SETUP2 = "Here is the latest info, it replaces earlier facts where they differ, reply OK only: " + " ".join(c.replace("Correction: ", "") for _, _, c, _, _, _ in UPDATED)
 ABSTAIN = re.compile(r"(don't|do not|doesn't|does not|no record|not (been )?(told|mentioned|provided|stated|specified)|"
                      r"unknown|can't|cannot|haven't|have not|isn't|no information|not sure|unable|not available|"
                      r"no (project )?(fact|context|detail)|nothing)", re.I)
@@ -88,9 +88,9 @@ def run(args):
     f = out / f"recall-{args.mode}.jsonl"
     state = out / f"recall-{args.mode}.setup.json"
     done = {json.loads(l)["id"] for l in f.read_text().splitlines()} if f.exists() else set()
-    key = os.environ.get("MEMORYKEEPER_API_KEY", "")
+    key = os.environ.get("AGENTAMNESIA_API_KEY", "")
     if not (args.base_url and args.model and key):
-        raise SystemExit("set MEMORYKEEPER_BASE_URL, MEMORYKEEPER_MODEL and MEMORYKEEPER_API_KEY")
+        raise SystemExit("set AGENTAMNESIA_BASE_URL, AGENTAMNESIA_MODEL and AGENTAMNESIA_API_KEY")
     srv = CaptureServer(mode="forward", upstream=args.base_url).start()
     home_file = out / "recall-home.json"
     if home_file.exists():
@@ -115,6 +115,9 @@ def run(args):
         print("setup done:", st["setup_reply"])
     thread = st["thread"] if args.mode == "thread" else None
     todo = [q for q in questions() if q["id"] not in done]
+    only = os.environ.get("AGENTAMNESIA_ONLY", "")
+    if only:
+        todo = [q for q in todo if q["kind"] in only.split(",")]
 
     def ask(item):
         if time.time() - t0 > args.budget:
