@@ -9,7 +9,9 @@ AgentAmnesia is a small test harness for the OpenMinion SDK. It checks session a
 - `session_id` alone does not carry a conversation into a new process. Pass the `thread_id` from the previous result, or use CLI `--resume`. The SDK docs call `session_id` "session continuity", so this is mostly a documentation gap. It matches the behavior reported in issue #896.
 - With `thread_id`, original facts are recalled 9/10 (0/10 with `session_id` only), on deepseek-v4-flash.
 - Corrections lead, not reproduced on a second model: on deepseek-v4-flash the old value won 6/6 answered corrections; on glm-5.3-flash both answered corrections returned the NEW value, and the SDK freshness guard refused the other 8. So the "corrections ignored" behavior is model-dependent, not an SDK verdict.
-- The SDK freshness guard itself is a finding: it replaced plain recall answers ("what is the cache TTL now?") with a canned "missing live-data evidence" refusal 6/30 times on deepseek and 11/30 on glm.
+- Corrections verdict across 3 models: old values ONLY on deepseek-v4-flash (6/6 answered). glm-5.3-flash and kimi-k3 returned the new value in every valid answer (2/2 and 3/3). The "corrections ignored" behavior is deepseek-specific.
+- The SDK freshness guard itself is a finding: it replaced plain recall answers with a canned "missing live-data evidence" refusal: 6/30 on deepseek-v4-flash, 8/10 updated questions on glm-5.3-flash even after one reworded retry. The harness reports the refusal rate before and after the retry and keeps guard refusals as their own bucket.
+- `memctl` is unusable on a standard home: it requires a `memory.yaml` (integer `version` + `memctl` section) that no setup path generates, there is no `memctl init`, and no documented template (root cause: modules/memory/config/parser.py). Repro: `OPENMINION_HOME=$(mktemp -d)/om memctl stats` -> FileNotFoundError.
 - Auto-memory stores decision records, not user facts.
 - `memctl` fails in a standard home layout (memory.yaml not found).
 - Already fixed in 0.1.24 and kept as regression checks: expiry on read and GC with timezone offsets (#824, #677). Duplicate inbound storage (reported as 5x) did not reproduce.
@@ -20,7 +22,7 @@ Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs
 
 ```bash
 python3.11 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # or: pip install .  (adds the `agentamnesia` command)
 python -m agentamnesia.cli audit --out out          # deterministic, free, about 1 minute
 ```
 
@@ -50,6 +52,11 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Building-block findings | 25% | docs/BUILDING_BLOCKS_TESTED.md, docs/WHAT_WE_LEARNED.md |
 | Relevance | 10% | tests the memory layer that agents depend on |
 
+## Upstream impact
+
+- Issue [#941](https://github.com/openminion/openminion/issues/941): `Agent.run()` has no resume option (the API gap this project documented).
+- Fix PR [#942](https://github.com/openminion/openminion/pull/942): adds `resume=True` to `Agent.run()`/`run_stream()` (CLI `--resume` parity), 3 new tests, one-command repro. Pending review.
+
 ## Error handling
 
 - Model or endpoint down: the capture server fails the turn, the question is graded `error` (not wrong), and the run can be resumed: answered questions are skipped on the next invocation.
@@ -70,6 +77,10 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Upstream impact | findings documented, none filed yet | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
 
 Session resumption overlap is acknowledged: MinionProbe (#324, #541) and Minionbench Ops both cover it. AgentAmnesia's distinct parts are the payload-per-request proof, the scored corrections/traps recall, and the memory-record tests.
+
+## CI
+
+A GitHub Actions workflow that runs the free audit on every push is ready in the project history but not enabled: the publishing token may not carry the `workflow` scope. To enable, add `.github/workflows/audit.yml` with `pip install -r requirements.txt`, `python -m agentamnesia.cli audit --out out`, and `python -m pytest -q tests` on Python 3.11.
 
 ## Who it is for
 

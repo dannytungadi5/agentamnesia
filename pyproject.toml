@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentamnesia"
+version = "0.1.0"
+description = "Does your OpenMinion agent actually remember? Deterministic probes + scored recall test."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = ["openminion==0.1.24"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+agentamnesia = "agentamnesia.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agentamnesia*"]
