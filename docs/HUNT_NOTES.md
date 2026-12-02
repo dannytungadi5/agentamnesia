@@ -14,3 +14,16 @@ Time-boxed hunt started 2026-12-03 01:25 WITA. Rule: claim only if broken on rel
 ## Not started (hunt closed, time-box spent on verification work)
 - reference-sqlite (sophiagraph) backend end-to-end via runtime config.
 - long-context recall distance.
+
+## Sakti round-3 claims (verified 2026-12-03 01:36 WITA) - CANDIDATE FINDINGS, not filed (need Alex ACC)
+
+### C1: timed-out turn orphans the thread (CONFIRMED on 0.1.24, present on dev)
+- Agent.run(..., timeout_seconds=0.5) raises TurnTimeoutError; the exception carries no thread_id.
+- The inbound message IS persisted: state/openminion.db messages row + 9 events with thread_id 'sessT:2ee6...'.
+- On 0.1.24 the API caller cannot recover that thread (no resume= param; that is our PR #942). Partial state orphaned.
+- Source: services/runtime/ingress/execution.py L384-387 raises; no catch in ingress orchestrator; identical file on upstream dev (4827f41d).
+
+### C2: foreign thread_id silently accepted across sessions (CONFIRMED on 0.1.24, present on dev)
+- sessA turn -> thread_id 'sessA:e97b...'. Same thread_id passed in sessB: accepted, returned unchanged, no error/warning, model has no history ("I don't have any codeword on record").
+- resolve_thread_lifecycle scopes queries to session B, finds nothing, routing takes explicit_thread -> RESUME anyway (modules/task/run/status.py, services/gateway/turn/flow_routing.py; identical on dev).
+- Thread id even carries the 'sessA:' prefix but nothing validates it against the session.
