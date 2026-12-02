@@ -9,10 +9,10 @@ def base(title,sub=None):
     d.rectangle([0,0,12,H],fill=ACC)
     d.text((60,44),title,font=f(40,True),fill=FG)
     if sub:d.text((60,102),sub,font=f(22),fill=DIM)
-    d.text((60,H-44),"MemoryKeeper  |  OpenMinion 0.1.24  |  Cortensor Hackathon #5",font=f(16),fill=DIM)
+    d.text((60,H-44),"AgentAmnesia  |  OpenMinion 0.1.24  |  Cortensor Hackathon #5",font=f(16),fill=DIM)
     return im,d
 slides=[]
-im,d=base("MemoryKeeper","Does your OpenMinion agent actually remember? Measure it.")
+im,d=base("AgentAmnesia","Does your OpenMinion agent actually remember? Measure it.")
 for i,t in enumerate(["Deterministic probes: no real model needed","Scored 30-question recall test on a real model","Findings for the Cortensor building-block track"]):
     d.text((90,230+i*70),"> "+t,font=f(30),fill=FG if i else ACC)
 slides.append(im)
@@ -37,7 +37,7 @@ for r,row in enumerate(data):
     for x,v in zip(xs,row):d.text((x,270+r*70),v,font=f(30,m=True),fill=FG if x==90 else (OK if v in("9/10",) else (BAD if v=="0/10" else FG)))
 d.text((90,470),"With thread_id, corrections still return the OLD value (6 of 10;",font=f(24),fill=FG)
 d.text((90,505),"the SDK freshness guard refused the other 4).",font=f(24),fill=FG)
-d.text((90,570),"One model, one run: a lead, not a verdict.",font=f(24),fill=ACC)
+d.text((90,570),"Corrections lead: deepseek kept old values; glm-5.3-flash did not. Model-dependent.",font=f(24),fill=ACC)
 slides.append(im)
 im,d=base("What we learned")
 for i,t in enumerate(["1. session_id names a session; it does not continue a thread.","    Pass thread_id (or CLI --resume).","2. Auto-memory stores decisions, not user facts.","3. memctl fails in a standard home layout.","4. Corrections are not picked up (one model, needs more runs).","5. Expiry + GC bugs #677 / #824 are fixed in 0.1.24."]):

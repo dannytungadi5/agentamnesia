@@ -1,0 +1,11 @@
+file 'term1.png'
+duration 3.35
+file 'term2.png'
+duration 3.35
+file 'term3.png'
+duration 3.35
+file 'term4.png'
+duration 3.35
+file 'term5.png'
+duration 3.35
+file 'term5.png'

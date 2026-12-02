@@ -1,82 +1,44 @@
-# MemoryKeeper - review brief for Muse
+# AgentAmnesia - review brief for Muse (v2, after review round 1)
 
-Repo (public): https://github.com/dannytungadi5/memorykeeper
-Event: Cortensor Hackathon #5, building-block findings track. Target SDK: OpenMinion 0.1.24, Python 3.11.
-Demo video: 1m47s narrated walkthrough (Alex has the mp4; he uploads it himself).
+Repo (public): https://github.com/dannytungadi5/agentamnesia  (renamed from memorykeeper; old URL redirects)
+Event: Cortensor Hackathon #5, building-block findings. SDK: OpenMinion 0.1.24, Python 3.11.
+Demo video: 1m47s narrated + live terminal segment (3 real API turns, transcript in out/demo-live.txt). Alex uploads to YouTube himself.
 
 ## USP
 
 "Does your OpenMinion agent actually remember? Measure it in one minute, without trusting the model's answers."
 
-MemoryKeeper puts a capture server between the SDK and the model and counts which model requests actually contain a fact. Most agent memory claims are tested by asking the model and trusting its reply; this harness measures what the SDK really sends.
+## Round-1 review points: all addressed
 
-## Features (all working, verified)
+1. Agent() no-resume gap: VERIFIED and documented. `Agent.run()` in 0.1.24 accepts only (message, session_id, thread_id, timeout_seconds, approval_callback, cancel_event) - agent.py L384-392. CLI has --resume; Python API has none. Added to What We Learned as finding 1.
+2. Building Blocks Tested + What We Learned: both exist in docs/, linked from README, updated with two-model results.
+3. Fork/star/follow checklist: docs/SUBMISSION_CHECKLIST.md, listed for Alex to do himself (Instinct does not perform public social actions).
+4. Video: live terminal segment added - real capture vs deepseek-v4-flash: turn 2 (session_id only) "I don't have that information", turn 3 (with thread_id) "orchid_staging." Transcript committed.
+5. Corrections lead tested on a 2nd model (glm-5.3-flash): NOT reproduced. Both corrections glm answered returned the NEW value; the SDK freshness guard refused the other 8. Conclusion: model-dependent, stays a lead. The guard itself is a new finding (fires on plain recall questions: 6/30 deepseek, 11/30 glm).
+6. Name: AgentAmnesia (Alex approved). Collision check clean on GitHub + PyPI. Note: "agent amnesia" is an existing informal term for the phenomenon.
+7. Competitors read for real: MinionProbe (broad block matrix, 44 filed issues, pinned 0.1.8, #324/#541 overlap our session finding) and Minionbench Ops (0.1.24, 6 probes incl. session resumption and policy pauses; no memory-record tests, no scored recall). README now has a comparison table with the overlap acknowledged.
+8. Error-handling section added to README (endpoint down, SDK errors, budget, guard refusals).
+9. Clean anonymous clone re-run: audit reproduces identically (5/10 pass), pytest 5/5.
+10. Shortlist numbers (15 of 82, 232 builders): could not verify - DoraHacks pages are JS-only. We do not repeat them.
 
-1. `python -m memorykeeper.cli audit` - 11 deterministic probes (P1-P10), stub model, zero cost, ~1 minute. Writes out/AUDIT_REPORT.md.
-2. `python -m memorykeeper.cli recall` - scored 30-question recall test (10 facts, 10 corrected facts, 10 traps) against any OpenAI-compatible endpoint, two modes: session_id only vs session_id + thread_id. Resumable, budget-bounded. Writes out/RECALL_REPORT.md.
-3. Per-turn fresh processes: continuity can only come from stored state.
-4. Regression checks for already-fixed bugs #824/#677 (expiry on read, GC with timezone offsets).
-5. Grader separates "wrong answer" from the SDK's canned freshness-guard refusal.
-6. examples/continuity_check.py - minimal reproduction anyone can run.
-7. pytest suite (5 tests) over grading logic.
+## Honest score vs criteria (25/20/20/25/10)
 
-## Verified vs lead
-
-VERIFIED (deterministic, model-free):
-- session_id alone does not continue a conversation across processes (P1, P2). Each run() without thread_id starts a new thread.
-- thread_id passed to run() restores continuity (P3). CLI needs --resume (P4).
-- Auto-memory stores decision records, not user facts (P5).
-- No duplicate inbound storage (P6). Seeded memory reaches the prompt (P7). Expiry + GC correct (P8a/P8b). memctl fails in a standard home layout (P9). Scopes user:default and global rejected (P10).
-
-LEAD (one model - deepseek-v4-flash, one run, 30 questions):
-- Facts recalled: 0/10 session-only, 9/10 with thread_id.
-- Corrections: 0/10 new values in both modes. With thread_id the model returned the OLD value in 6/10; the SDK freshness guard refused the other 4.
-- Traps: 9/10 abstain in both modes.
-This may be model behavior, not SDK behavior. Both setup turns were in one thread. Needs more models and repeats before calling it a bug.
-
-## Honest score vs the official criteria (25/20/20/25/10)
-
-| Criterion | Weight | Self-score | Why |
+| Criterion | Weight | Self-score | Change |
 |---|---|---|---|
-| Functionality | 25% | 7/10 | Everything runs; it is a test tool, not an end-user product |
-| SDK usage | 20% | 7/10 | Agent/run/thread_id/memory store/memctl; no deeper surfaces (tools, policies) |
-| Reproducibility + demo | 20% | 8/10 | One-command free audit, resumable recall, narrated video, raw evidence files |
-| Building-block findings | 25% | 7/10 | Confirms #896/#556 at payload level, adds corrections lead; mostly known issues |
-| Relevance | 10% | 7/10 | Memory reliability matters to every agent user |
-| Weighted | | ~7.2/10 | |
+| Functionality | 25% | 7/10 | = |
+| SDK usage | 20% | 7/10 | = |
+| Reproducibility + demo | 20% | 8/10 | clean-clone re-run + live segment now included |
+| Building-block findings | 25% | 7.5/10 | + Agent() no-resume API gap, guard finding, two-model correction verdict |
+| Relevance | 10% | 7/10 | = |
+| Weighted | | ~7.3/10 | |
 
-## Novelty risk (be blunt)
+## Remaining must-fix before submission
 
-- #896 and #556 are already reported. Our contribution is payload-level proof + a repeatable harness, not discovery.
-- The session_id/thread_id confusion may be judged "documentation gap", not a bug.
-- Corrections-not-picked-up could be new, but is only a lead until tested on more models.
-- A judge could build this harness in a day; moat is the evidence and honesty, not the code.
-
-## Known weaknesses
-
-1. Live recall tested on one model, one run. No repeats, no second model.
-2. Trap/correction grading is token-based; paraphrases can misgrade (edge cases exist).
-3. No CI, no packaging (no pyproject.toml), runs from source.
-4. Video is slides + voiceover, not a live terminal recording.
-5. memctl failure (P9) observed but root cause not fully diagnosed.
-6. #896's "confabulation" was not reproduced with this model (it honestly says no record); confabulation is model-dependent.
+1. Alex: fork + star OpenMinion, follow Cortensor (GitHub + X) - see docs/SUBMISSION_CHECKLIST.md.
+2. Alex: upload video to YouTube, paste link into README.
+3. Confirm submission repo URL + deadline in Cortensor Discord (rules page still TBD).
+4. Optional: third model for the corrections lead.
 
 ## NOT tested
 
-- Other SDK versions (only 0.1.24), other models, concurrent sessions at scale, long-horizon memory (30 questions only), non-English content, Cortensor network integration itself (this tests OpenMinion, not Cortensor routers/miners).
-
-## Must-fix before submission (numbered)
-
-1. Decide repo identity/name and add repo topics/description polish.
-2. Add a second model to the recall run (cheap endpoint) or state "one model" prominently everywhere, including video description.
-3. Add requirements.txt reference in every place the docs say to install (done in README; check docs).
-4. Re-run the full audit from a clean clone to prove reproducibility claims.
-5. Fill in the demo video link in README once uploaded.
-
-## Nice-to-have
-
-6. pyproject.toml + console entry point (`memorykeeper` command).
-7. GitHub Action running the free audit on push.
-8. Second-run statistics (variance) for the recall table.
-9. Root-cause note for P9 (memctl memory.yaml).
-10. Live terminal recording segment in the video.
+Other SDK versions (only 0.1.24), models beyond deepseek-v4-flash and glm-5.3-flash, concurrent sessions at scale, long-horizon memory, non-English content, the Cortensor network itself.
