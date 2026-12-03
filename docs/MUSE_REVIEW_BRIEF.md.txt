@@ -1,4 +1,4 @@
-# AgentAmnesia - final review brief for Muse (v6)
+# AgentAmnesia - final review brief for Muse (v7)
 
 Please give an honest score per official criterion (25 / 20 / 20 / 25 / 10) and say what would move each one up. Treat every claim below as a claim to check, not a fact.
 
@@ -51,7 +51,7 @@ Event: Cortensor Hackathon #5, building-block findings. SDK: OpenMinion 0.1.24, 
 1. The most interesting early lead (corrections ignored) turned out model-specific. We report it that way.
 2. #944 (cross-session thread_id accepted silently) is a genuine correctness bug; #941 and #943 are API/recoverability gaps. None is crash-level. The guard refusing plain recall questions is a behavior finding, not a filed issue.
 3. Competitor overlap on session resumption is real; our differentiator is memory-record probes and scored recall, not breadth.
-4. Minor edge, same on 0.1.24 and dev, deliberately not filed: re-superseding an already-superseded record without expected_scope raises a raw sqlite3.IntegrityError instead of InvalidArgumentError.
+4. The cancel_event path has the same thread-recoverability gap as #943 (plain RuntimeError, no thread_id) and is not covered by #945. Documented in BUILDING_BLOCKS_TESTED; prepared for filing, pending go-ahead.
 5. First Gemini run failed (SDK task-conditions guard rejected the original setup wording); excluded and marked in out-gemini/README.md. Neutral phrasing works on all later models.
 6. Shortlist numbers (15 of 82, 232 builders) not verified; not repeated.
 
