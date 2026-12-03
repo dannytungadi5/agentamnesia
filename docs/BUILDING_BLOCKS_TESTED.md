@@ -13,6 +13,9 @@
 | Expiry on read, GC with timezone offsets | Works (#824 / #677 are fixed in 0.1.24, kept as regression checks) | P8a, P8b |
 | `memctl` in a standard home | Fails in 0.1.24 (memory.yaml never generated); already fixed on dev (verified from source) | P9 |
 | Memory scopes | agent and session accepted; user:default and global rejected | P10 |
+| reference-sqlite (sophiagraph 0.0.12) external adapter via `MemoryService(backend=...)` | Works: write/get, search, supersede, bundle export, import with scope rewrite all pass | examples/sophiagraph_parity.py |
+| reference-sqlite adapter via runtime config | Not reachable in 0.1.24 or dev: the runtime memory config (`MemctlConfig`) has no backend-provider field, memory.yaml parses no such section, and `runtime.memory_provider` accepts only `memory_v2`/`memory_v2_smoke`. The adapter is library-only (register + build in code) | examples/sophiagraph_parity.py header, source trace |
+| reference-sqlite stale re-supersede | Parity difference: the sophiagraph engine silently accepts superseding an already-superseded record; the old record's `superseded_by` pointer is rewritten to the newest superseder and the earlier superseder is orphaned (vs InvalidArgumentError on the builtin store, raw IntegrityError before our #951 fix) | examples/sophiagraph_parity.py |
 
 Live recall, 30 questions, each in a fresh process. Model 1 deepseek-v4-flash (full run), model 2 glm-5.3-flash (present + updated questions):
 
