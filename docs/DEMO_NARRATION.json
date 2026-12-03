@@ -1,8 +1,7 @@
 [
-"MemoryKeeper checks whether an OpenMinion agent really remembers. It has two parts: free deterministic probes, and a scored recall test on a real model.",
-"Here is the problem. The docs call session i d session continuity. But tell an agent a fact, start a new process with the same session i d, and ask. It says it has no record.",
-"The audit sits a capture server between the S D K and the model, and counts how many requests actually contain the fact. No model has to guess for a verdict. Thread i d continuity passes. Session i d continuity, the same agent object, and auto memory of user facts fail. Expiry and garbage collection pass, those two bugs are already fixed in version 0.1.24.",
-"Then the real model test. Thirty questions, each in a fresh process. With session i d only, none of the ten facts come back. Add the thread i d, and nine of ten come back. But when a fact was corrected, the old value still wins. This is one model and one run, so treat it as a lead.",
-"What we learned. Session i d names a session, it does not continue a thread. Pass the thread i d, or use resume on the command line. Auto memory stores decisions, not what the user said. And mem c t l fails in a standard home layout.",
-"To try it, install open minion 0.1.24 and run the audit command. It is free, M I T licensed, and takes about a minute. Thanks for watching."
+"We told this agent a fact. Then we started a new process... and asked for it back. Watch. It forgot.",
+"AgentAmnesia is a free harness that measures exactly this. One command, no model needed. A capture server counts how many model requests actually carry your fact. session i d alone? Fails. Same agent object? Fails. thread i d? Passes. The C L I needs dash dash resume. Auto memory stores decisions, not what you said.",
+"30 questions, fresh process every time. session i d only: 0 for 10. Add thread i d: 9 for 10. Correct a fact, and deepseek still answers the old value 6 times out of 10. Two other models didn't. That one is model-specific.",
+"We reported all of it. Six issues on the OpenMinion repo, each with a fix pull request. Resume support. Errors that carry the thread i d. Store guards for S Q Lite and Postgres. All open, pending review.",
+"It's free, M I T, and runs in about a minute. Clone it, point it at your own agent. Link below."
 ]

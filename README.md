@@ -34,9 +34,9 @@ python -m agentamnesia.cli audit --out out          # deterministic, free, about
 Real-model recall (any OpenAI-compatible endpoint, key from env only):
 
 ```bash
-export MEMORYKEEPER_BASE_URL=https://your-endpoint/v1
-export MEMORYKEEPER_MODEL=your-model
-export MEMORYKEEPER_API_KEY=...        # never commit this
+export AGENTAMNESIA_BASE_URL=https://your-endpoint/v1
+export AGENTAMNESIA_MODEL=your-model
+export AGENTAMNESIA_API_KEY=...        # never commit this
 python -m agentamnesia.cli recall --mode session --budget 90   # resumable, rerun until 30/30
 python -m agentamnesia.cli recall --mode thread  --budget 90
 ```
@@ -103,9 +103,9 @@ The harness drives the OpenMinion SDK the same way your app does (`Agent`, `APIR
 
 1. **Your model.** Point the recall test at the endpoint your agent uses and score how that model + SDK combination retains facts, applies corrections and resists planted traps:
    ```bash
-   export MEMORYKEEPER_BASE_URL=https://your-endpoint/v1
-   export MEMORYKEEPER_MODEL=your-model
-   export MEMORYKEEPER_API_KEY=...        # env only, never committed
+   export AGENTAMNESIA_BASE_URL=https://your-endpoint/v1
+   export AGENTAMNESIA_MODEL=your-model
+   export AGENTAMNESIA_API_KEY=...        # env only, never committed
    python -m agentamnesia.cli recall --mode thread --budget 90
    ```
    The 30 fixed questions (10 facts, 10 corrections, 10 traps) grade from stored state and capture counts, not from trusting the model's own answers. The run is resumable: a flaky endpoint costs retries, not the run.

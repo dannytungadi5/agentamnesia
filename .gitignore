@@ -6,3 +6,4 @@ venv/
 *.key
 out/*.setup.json
 out/recall-home.json
+video/
