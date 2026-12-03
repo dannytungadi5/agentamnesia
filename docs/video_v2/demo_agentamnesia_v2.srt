@@ -1,0 +1,61 @@
+1
+00:00:00,300 --> 00:00:04,500
+We told this agent a fact. Then we started
+a new process... and asked for it back. Watch.
+
+2
+00:00:04,500 --> 00:00:07,600
+It forgot.
+
+3
+00:00:08,200 --> 00:00:14,500
+AgentAmnesia is a free harness that measures exactly
+this. One command, no model needed.
+
+4
+00:00:14,500 --> 00:00:21,000
+A capture server counts how many model requests
+actually carry your fact.
+
+5
+00:00:21,000 --> 00:00:25,500
+session_id alone? Fails. Same agent object?
+Fails. thread_id? Passes.
+
+6
+00:00:25,500 --> 00:00:29,700
+The CLI needs --resume. Auto-memory stores
+decisions, not what you said.
+
+7
+00:00:30,300 --> 00:00:39,000
+30 questions, fresh process every time. session_id only:
+0 for 10. Add thread_id: 9 for 10.
+
+8
+00:00:39,000 --> 00:00:43,500
+Correct a fact, and deepseek still answers
+the old value 6 times out of 10.
+
+9
+00:00:43,500 --> 00:00:48,000
+Two other models didn't. That one is model-specific.
+
+10
+00:00:48,600 --> 00:00:55,500
+We reported all of it. Six issues on the OpenMinion
+repo, each with a fix pull request.
+
+11
+00:00:55,500 --> 00:00:59,000
+Resume support. Errors that carry the thread_id.
+Store guards for SQLite and Postgres.
+
+12
+00:00:59,000 --> 00:01:01,600
+All open, pending review.
+
+13
+00:01:02,200 --> 00:01:09,600
+It's free, MIT, and runs in about a minute.
+Clone it, point it at your own agent. Link below.
