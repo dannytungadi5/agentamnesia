@@ -1,6 +1,6 @@
 # Bug-hunt notes
 
-Time-boxed hunt started 2026-12-03 01:25 WITA. Rule: claim only if broken on released 0.1.24 AND not fixed on dev (/tmp/omsrc).
+Time-boxed hunt started 2026-12-03 01:25 WITA. Rule: claim only if broken on released 0.1.24 AND not fixed on dev (local dev-branch checkout).
 
 ## Checked, no bug
 - P9 memctl memory.yaml: broken on 0.1.24, ALREADY FIXED on dev (verified from source). Not filed.
@@ -15,7 +15,7 @@ Time-boxed hunt started 2026-12-03 01:25 WITA. Rule: claim only if broken on rel
 - reference-sqlite (sophiagraph) backend end-to-end via runtime config.
 - long-context recall distance.
 
-## Sakti round-3 claims (verified 2026-12-03 01:36 WITA) - FILED 2026-12-03 01:42-01:45 WITA (Alex ACC 01:36): C1 = issue #943 + PR #945, C2 = issue #944 + PR #946, both base dev, one-command repros in the issue bodies, new tests fail-before/pass-after.
+## Round-3 self-review claims (verified 2026-12-03 01:36 WITA) - FILED 2026-12-03 01:42-01:45 WITA: C1 = issue #943 + PR #945, C2 = issue #944 + PR #946, both base dev, one-command repros in the issue bodies, new tests fail-before/pass-after.
 
 ### C1: timed-out turn orphans the thread (CONFIRMED on 0.1.24, present on dev)
 - Agent.run(..., timeout_seconds=0.5) raises TurnTimeoutError; the exception carries no thread_id.
