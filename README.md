@@ -19,7 +19,7 @@ Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs
 
 ## Demo
 
-Demo video: YouTube link goes here after upload.
+Demo video: https://youtu.be/CL1l8GImnG4 (1:10)
 
 ## Requirements
 
