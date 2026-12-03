@@ -1,4 +1,4 @@
-# AgentAmnesia - final review brief for Muse (v8)
+# AgentAmnesia - final review brief for Muse (v9)
 
 Please give an honest score per official criterion (25 / 20 / 20 / 25 / 10) and say what would move each one up. Treat every claim below as a claim to check, not a fact.
 
@@ -62,7 +62,7 @@ Event: Cortensor Hackathon #5, building-block findings. SDK: OpenMinion 0.1.24, 
 
 ## NOT tested
 
-Other SDK versions (0.1.24 only); models beyond deepseek-v4-flash, glm-5.3-flash, kimi-k3 (gemini excluded); Postgres backend; concurrency beyond 4 processes; long-context recall distance; long-horizon memory; non-English content; streaming (SSE) path; the Cortensor network itself.
+Other SDK versions (0.1.24 only); models beyond deepseek-v4-flash, glm-5.3-flash, kimi-k3 (gemini excluded); concurrency beyond 4 processes; long-context recall distance; long-horizon memory; non-English content; streaming (SSE) path; the Cortensor network itself.
 
 ## Added since v5 (SDK depth round)
 
@@ -75,6 +75,7 @@ Other SDK versions (0.1.24 only); models beyond deepseek-v4-flash, glm-5.3-flash
 2. Alex: fork + star OpenMinion, follow Cortensor (docs/SUBMISSION_CHECKLIST.md).
 3. Confirm submission repo URL and deadline in Cortensor Discord (rules page still says TBD).
 4. Alex's explicit go for the final submission (planned 4 Dec).
+
 ## New since v6 (3 Dec morning)
 
 - cancel_event finding filed: issue #952, fix PR #953 (TurnCancelledError carries session_id/thread_id; test fails on unpatched dev, passes with fix).
