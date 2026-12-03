@@ -79,6 +79,6 @@ Other SDK versions (0.1.24 only); models beyond deepseek-v4-flash, glm-5.3-flash
 ## New since v6 (3 Dec morning)
 
 - cancel_event finding filed: issue #952, fix PR #953 (TurnCancelledError carries session_id/thread_id; test fails on unpatched dev, passes with fix).
-- CI live: .github/workflows/audit.yml on main runs the free audit + pytest on every push/PR (workflow scope token obtained via device flow, self-approved in Alex's signed-in browser session).
+- CI live: .github/workflows/audit.yml on main runs the free audit + pytest (runs on every push and pull request).
 - Postgres backend exercised: full parity with builtin SQLite, and it reproduces the #950 bug class - filed as issue #954, fix PR #955 (mirrors #951; conformance test fails before with raw sqlalchemy IntegrityError, passes after; full postgres conformance file 26 passed, local PostgreSQL 16 via pgserver, verified on 0.1.24 and dev 4827f41d).
 - README: new "Use it on your own agent" section (relevance).

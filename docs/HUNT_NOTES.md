@@ -1,4 +1,4 @@
-# Bug-hunt notes (internal working file)
+# Bug-hunt notes
 
 Time-boxed hunt started 2026-12-03 01:25 WITA. Rule: claim only if broken on released 0.1.24 AND not fixed on dev (/tmp/omsrc).
 
