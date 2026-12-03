@@ -1,7 +1,0 @@
-[
-"We told this agent a fact. Then we started a new process... and asked for it back. Watch. It forgot.",
-"AgentAmnesia is a free harness that measures exactly this. One command, no model needed. A capture server counts how many model requests actually carry your fact. session i d alone? Fails. Same agent object? Fails. thread i d? Passes. The C L I needs dash dash resume. Auto memory stores decisions, not what you said.",
-"30 questions, fresh process every time. session i d only: 0 for 10. Add thread i d: 9 for 10. Correct a fact, and deepseek still answers the old value 6 times out of 10. Two other models didn't. That one is model-specific.",
-"We reported all of it. Six issues on the OpenMinion repo, each with a fix pull request. Resume support. Errors that carry the thread i d. Store guards for S Q Lite and Postgres. All open, pending review.",
-"It's free, M I T, and runs in about a minute. Clone it, point it at your own agent. Link below."
-]
