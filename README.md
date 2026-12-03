@@ -10,9 +10,8 @@ AgentAmnesia is a small test harness for the OpenMinion SDK. It checks session a
 - With `thread_id`, original facts are recalled 9/10 (0/10 with `session_id` only), on deepseek-v4-flash.
 - Corrections verdict across 3 models (10 corrected-fact questions each, thread mode): the OLD value came back only on deepseek-v4-flash (6 of 10 answers, 0/10 correct). glm-5.3-flash: 2/10 correct, both new value, 8 guard refusals. kimi-k3: 3/10 correct, all new value, 3 confabulated, 1 missing, 3 provider errors. No model besides deepseek returned an old value, so "corrections ignored" is deepseek-specific on current evidence; the glm/kimi samples are small (2 and 3 usable answers).
 - The SDK freshness guard itself is a finding: it replaced plain recall answers with a canned "missing live-data evidence" refusal: 6/30 on deepseek-v4-flash, 8/10 updated questions on glm-5.3-flash even after one reworded retry. The harness reports the refusal rate before and after the retry and keeps guard refusals as their own bucket.
-- `memctl` is unusable on the released 0.1.24: it requires a `memory.yaml` that no setup path generates, and there is no `memctl init` (repro: `OPENMINION_HOME=$(mktemp -d)/om memctl stats` -> FileNotFoundError). Already fixed on the dev branch (default-config fallback), so not reported upstream.
+- `memctl` is unusable on the released 0.1.24: it requires a `memory.yaml` that no setup path generates (it also fails with "memory.yaml not found" in a standard home layout), and there is no `memctl init` (repro: `OPENMINION_HOME=$(mktemp -d)/om memctl stats` -> FileNotFoundError). Already fixed on the dev branch (default-config fallback), so not reported upstream.
 - Auto-memory stores decision records, not user facts.
-- `memctl` fails in a standard home layout (memory.yaml not found).
 - Already fixed in 0.1.24 and kept as regression checks: expiry on read and GC with timezone offsets (#824, #677). Duplicate inbound storage (reported as 5x) did not reproduce.
 
 Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs/WHAT_WE_LEARNED.md](docs/WHAT_WE_LEARNED.md), [docs/SDK_WORKFLOW.md](docs/SDK_WORKFLOW.md).
@@ -55,7 +54,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 
 | Criterion | Weight | Where |
 |---|---|---|
-| Functionality | 25% | audit + recall commands, 5 unit tests |
+| Functionality | 25% | audit + recall commands, 8 unit tests |
 | SDK usage | 20% | Agent, run, thread_id, memory store, memctl |
 | Reproducibility and demo | 20% | one command audit, fixed questions, demo video |
 | Building-block findings | 25% | docs/BUILDING_BLOCKS_TESTED.md, docs/WHAT_WE_LEARNED.md |
