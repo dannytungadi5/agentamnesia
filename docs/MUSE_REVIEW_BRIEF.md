@@ -1,4 +1,4 @@
-# AgentAmnesia - final review brief for Muse (v5)
+# AgentAmnesia - final review brief for Muse (v6)
 
 Please give an honest score per official criterion (25 / 20 / 20 / 25 / 10) and say what would move each one up. Treat every claim below as a claim to check, not a fact.
 
@@ -40,11 +40,11 @@ Event: Cortensor Hackathon #5, building-block findings. SDK: OpenMinion 0.1.24, 
 | Criterion | Weight | Self-score | Evidence | Why not higher |
 |---|---|---|---|---|
 | Functionality | 25% | 7.5 | audit + recall CLIs, pip-installable, unit tests, 4 live model runs committed under out*/ | Single SDK version; recall test is 30 questions, English only; guard refusals inflate the "unknown" bucket on glm |
-| SDK usage | 20% | 7.5 | Agent, memory store, MemoryRecord, memctl, session/thread ids, approval/policy paths; docs/BUILDING_BLOCKS_TESTED.md | Did not exercise reference-sqlite (sophiagraph) backend, Postgres, remote transport |
+| SDK usage | 20% | 8 | Agent, memory store, MemoryRecord, memctl, session/thread ids, cancel_event, approval/policy paths, and the reference-sqlite (sophiagraph) external adapter via MemoryService; docs/BUILDING_BLOCKS_TESTED.md | Postgres and remote transport not exercised; reference-sqlite is library-only (no runtime config reaches it, documented) |
 | Reproducibility + demo | 20% | 8.5 | Clean anonymous clone + pip install + audit reproduces; keys only via env; live transcript committed | Video not yet uploaded; recall runs need a paid model key; CI workflow could not be pushed (token scope), CI is documented only |
 | Building-block findings | 25% | 8 | 4 issues + 4 fix PRs (#941/#942, #943/#945, #944/#946, #950/#951), each with one-command repro and fail-before/pass-after tests re-run by us; #944 is a silent correctness bug (cross-session thread acceptance), #943 a recoverability gap, #950 an error-type bug; guard-refusal finding with rates; 3-model corrections verdict with full counts | PRs pending review, none merged. Corrections lead turned out model-specific. Competitor overlap on session resumption stands |
 | Relevance | 10% | 7 | Directly about OpenMinion memory/session reliability | Narrow scope |
-| Weighted | | ~7.7 / 10 | | |
+| Weighted | | ~7.8 / 10 | | |
 
 ## Known weaknesses (said plainly)
 
@@ -57,7 +57,12 @@ Event: Cortensor Hackathon #5, building-block findings. SDK: OpenMinion 0.1.24, 
 
 ## NOT tested
 
-Other SDK versions (0.1.24 only); models beyond deepseek-v4-flash, glm-5.3-flash, kimi-k3 (gemini excluded); the reference-sqlite / sophiagraph backend end to end; Postgres; concurrency beyond 4 processes; long-context recall distance; long-horizon memory; non-English content; streaming (SSE) path; the Cortensor network itself.
+Other SDK versions (0.1.24 only); models beyond deepseek-v4-flash, glm-5.3-flash, kimi-k3 (gemini excluded); Postgres backend; concurrency beyond 4 processes; long-context recall distance; long-horizon memory; non-English content; streaming (SSE) path; the Cortensor network itself.
+
+## Added since v5 (SDK depth round)
+
+- reference-sqlite (sophiagraph 0.0.12) external adapter exercised end to end through MemoryService: write/get, search, supersede, bundle export, import with scope rewrite all pass (examples/sophiagraph_parity.py). Two documented parity notes: the adapter is library-only (no runtime config selects it in 0.1.24 or dev), and the sophiagraph engine silently accepts re-superseding an already-superseded record, rewriting the old record's superseded_by pointer to the newest superseder.
+- cancel_event probed (examples/cancel_probe.py): pre-set cancel aborts immediately with nothing persisted; mid-turn cancel aborts promptly but raises a plain RuntimeError("Turn cancelled.") with no thread_id although the inbound message is persisted - the #943 recoverability gap applies to cancel too, and #945 does not cover it (documented, not filed).
 
 ## Still open before submission
 
