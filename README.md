@@ -55,7 +55,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 | SDK usage | 20% | Agent, run, thread_id, memory store, memctl |
 | Reproducibility and demo | 20% | one command audit, fixed questions, demo video |
 | Building-block findings | 25% | docs/BUILDING_BLOCKS_TESTED.md, docs/WHAT_WE_LEARNED.md |
-| Relevance | 10% | tests the memory layer that agents depend on |
+| Relevance | 10% | tests the memory layer that agents depend on; see [Use it on your own agent](#use-it-on-your-own-agent) |
 
 ## Upstream impact
 
@@ -67,6 +67,8 @@ A local capture server sits between OpenMinion and the model and counts how many
 - Fix PR [#946](https://github.com/openminion/openminion/pull/946): runtime-minted thread ids are validated against the session/conversation and rejected with `TurnRequestError`; custom labels unchanged. Pending review.
 - Issue [#950](https://github.com/openminion/openminion/issues/950): re-superseding an already-superseded memory record raises a raw `sqlite3.IntegrityError` instead of `InvalidArgumentError`.
 - Fix PR [#951](https://github.com/openminion/openminion/pull/951): the stale-state guard now runs unconditionally (consolidation path unchanged). New test fails before, passes after. Pending review.
+- Issue [#952](https://github.com/openminion/openminion/issues/952): cancelling a turn via `cancel_event` raises a bare `RuntimeError("Turn cancelled.")` with no `session_id`/`thread_id`, though the inbound message is already persisted.
+- Fix PR [#953](https://github.com/openminion/openminion/pull/953): raises a dedicated `TurnCancelledError` carrying both ids. New test fails before, passes after. Pending review.
 
 ## Error handling
 
@@ -85,13 +87,30 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Scored recall (30 questions, facts/corrections/traps) | yes, two modes, three models | no | no |
 | Memory records (expiry, GC, memctl, scopes, auto-memory content) | yes | partially (memory block) | no |
 | session_id vs thread_id | yes (also covered by MinionProbe #324/#541 and Minionbench Ops) | yes | yes |
-| Upstream impact | 4 issues filed (#941, #943, #944, #950) + 4 fix PRs open (#942, #945, #946, #951), pending review | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
+| Upstream impact | 5 issues filed (#941, #943, #944, #950, #952) + 5 fix PRs open (#942, #945, #946, #951, #953), pending review | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
 
 Session resumption overlap is acknowledged: MinionProbe (#324, #541) and Minionbench Ops both cover it. AgentAmnesia's distinct parts are the payload-per-request proof, the scored corrections/traps recall, and the memory-record tests.
 
 ## CI
 
-A GitHub Actions workflow that runs the free audit on every push is ready in the project history but not enabled: the publishing token may not carry the `workflow` scope. To enable, add `.github/workflows/audit.yml` with `pip install -r requirements.txt`, `python -m agentamnesia.cli audit --out out`, and `python -m pytest -q tests` on Python 3.11.
+GitHub Actions runs the free audit and the unit tests on every push and pull request ([audit.yml](.github/workflows/audit.yml)): `pip install -r requirements.txt`, `python -m agentamnesia.cli audit --out out`, `python -m pytest -q tests` on Python 3.11.
+
+## Use it on your own agent
+
+The harness drives the OpenMinion SDK the same way your app does (`Agent`, `APIRuntime`, thread ids), so results transfer to any agent built on it.
+
+1. **Your model.** Point the recall test at the endpoint your agent uses and score how that model + SDK combination retains facts, applies corrections and resists planted traps:
+   ```bash
+   export MEMORYKEEPER_BASE_URL=https://your-endpoint/v1
+   export MEMORYKEEPER_MODEL=your-model
+   export MEMORYKEEPER_API_KEY=...        # env only, never committed
+   python -m agentamnesia.cli recall --mode thread --budget 90
+   ```
+   The 30 fixed questions (10 facts, 10 corrections, 10 traps) grade from stored state and capture counts, not from trusting the model's own answers. The run is resumable: a flaky endpoint costs retries, not the run.
+2. **Your SDK version.** `pip install openminion==<version>` (or a dev checkout) and rerun `python -m agentamnesia.cli audit --out out`. The deterministic probes (session resume, memory records, expiry, GC, memctl) need no model and take about a minute, so they work as a regression gate before each SDK upgrade.
+3. **Your data stays local.** Keys come from the environment only, state lives in a temp dir, and the capture server binds to localhost.
+
+If a probe fails on your setup, the issue bodies linked under "Upstream impact" each carry a one-command repro you can adapt.
 
 ## Who it is for
 
