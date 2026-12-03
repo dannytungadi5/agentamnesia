@@ -17,6 +17,10 @@ AgentAmnesia is a small test harness for the OpenMinion SDK. It checks session a
 
 Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs/WHAT_WE_LEARNED.md](docs/WHAT_WE_LEARNED.md), [docs/SDK_WORKFLOW.md](docs/SDK_WORKFLOW.md).
 
+## Demo
+
+Demo video: YouTube link goes here after upload.
+
 ## Requirements
 
 Python 3.11+ (the OpenMinion SDK requires it; 3.10 does not work).
