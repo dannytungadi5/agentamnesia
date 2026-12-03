@@ -69,6 +69,8 @@ A local capture server sits between OpenMinion and the model and counts how many
 - Fix PR [#951](https://github.com/openminion/openminion/pull/951): the stale-state guard now runs unconditionally (consolidation path unchanged). New test fails before, passes after. Pending review.
 - Issue [#952](https://github.com/openminion/openminion/issues/952): cancelling a turn via `cancel_event` raises a bare `RuntimeError("Turn cancelled.")` with no `session_id`/`thread_id`, though the inbound message is already persisted.
 - Fix PR [#953](https://github.com/openminion/openminion/pull/953): raises a dedicated `TurnCancelledError` carrying both ids. New test fails before, passes after. Pending review.
+- Issue [#954](https://github.com/openminion/openminion/issues/954): the Postgres memory store has the same stale re-supersede crash as #950 (raw `sqlalchemy.exc.IntegrityError` on the public path); #951 patched only the SQLite store.
+- Fix PR [#955](https://github.com/openminion/openminion/pull/955): mirrors #951 in `postgres/candidate_supersession.py`. New conformance test fails before, passes after. Pending review.
 
 ## Error handling
 
@@ -87,7 +89,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Scored recall (30 questions, facts/corrections/traps) | yes, two modes, three models | no | no |
 | Memory records (expiry, GC, memctl, scopes, auto-memory content) | yes | partially (memory block) | no |
 | session_id vs thread_id | yes (also covered by MinionProbe #324/#541 and Minionbench Ops) | yes | yes |
-| Upstream impact | 5 issues filed (#941, #943, #944, #950, #952) + 5 fix PRs open (#942, #945, #946, #951, #953), pending review | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
+| Upstream impact | 6 issues filed (#941, #943, #944, #950, #952, #954) + 6 fix PRs open (#942, #945, #946, #951, #953, #955), pending review | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
 
 Session resumption overlap is acknowledged: MinionProbe (#324, #541) and Minionbench Ops both cover it. AgentAmnesia's distinct parts are the payload-per-request proof, the scored corrections/traps recall, and the memory-record tests.
 
