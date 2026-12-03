@@ -1,4 +1,4 @@
-# AgentAmnesia - final review brief for Muse (v4)
+# AgentAmnesia - final review brief for Muse (v5)
 
 Please give an honest score per official criterion (25 / 20 / 20 / 25 / 10) and say what would move each one up. Treat every claim below as a claim to check, not a fact.
 
@@ -11,7 +11,9 @@ Please give an honest score per official criterion (25 / 20 / 20 / 25 / 10) and 
 - PR (TurnTimeoutError carries session_id/thread_id, base dev): https://github.com/openminion/openminion/pull/945 (open, mergeable, +62/-2, 3 files)
 - Issue (foreign thread_id silently accepted across sessions): https://github.com/openminion/openminion/issues/944
 - PR (reject cross-session thread_id with TurnRequestError, base dev): https://github.com/openminion/openminion/pull/946 (open, mergeable, +69/-0, 2 files)
-- All PRs: new tests fail on unpatched code and pass with the fix; one-command repro scripts in the issue bodies (stub/echo provider, no API key needed); verified against current dev (4827f41d) right before filing; dup-checked against open issues/PRs (#797 is adjacent to #943 but different: session unusable vs thread identity lost).
+- Issue (re-supersede raises raw IntegrityError): https://github.com/openminion/openminion/issues/950
+- PR (stale-state guard runs unconditionally, base dev): https://github.com/openminion/openminion/pull/951 (open, mergeable, +38/-0, 2 files)
+- All PRs: new tests fail on unpatched code and pass with the fix (re-run and confirmed again 3 Dec 08:20 WITA); one-command repro scripts in the issue bodies (stub/echo provider, no API key needed); verified against current dev (4827f41d) right before filing; dup-checked against open issues/PRs (#797 is adjacent to #943 but different: session unusable vs thread identity lost).
 - P9 (memctl fails on standard home layout): NO issue or PR. Broken on released 0.1.24 (parser raises, modules/memory/config/parser.py L58-65) but already fixed on dev (default-config fallback). Filing would have been wrong, so it is documented as "fixed on dev" only.
 - Demo video: 2m05s, narrated, with a live terminal segment. Not uploaded yet; Alex uploads it himself. Transcript of the live segment: out/demo-live.txt
 
@@ -29,7 +31,7 @@ Event: Cortensor Hackathon #5, building-block findings. SDK: OpenMinion 0.1.24, 
 - Third model run (kimi-k3, updated-only, 10 questions): 3 correct (all with the NEW value), 3 confabulated, 1 missing, 3 provider errors. No answer returned the old value.
 - Corrections verdict, full counts (10 corrected-fact questions each, thread mode): old value came back only on deepseek-v4-flash (6/10 old, 0/10 correct); glm-5.3-flash 2/10 correct (both new, 8 guard refusals); kimi-k3 3/10 correct (all new). Evidence on glm/kimi is thin (2 and 3 usable answers), so "deepseek-specific" is the current evidence, not a settled verdict. WHAT_WE_LEARNED and the README state it this way (v3 said "3/3 valid answers", which overclaimed; fixed in v4).
 - Guard refusals after one retry: deepseek 6/30 overall, glm 8/10 on the updated set. The guard canned-refuses plain recall questions.
-- Issues #941, #943, #944 and PRs #942, #945, #946 filed (Alex approved each). #943: timed-out turn persists under a thread id the error never reveals. #944: a thread_id from another session is silently accepted with no history. Both confirmed live on 0.1.24, present on dev, with fix PRs.
+- Issues #941, #943, #944, #950 and PRs #942, #945, #946, #951 filed (Alex approved each). #950: re-superseding a stale memory record raised raw sqlite3.IntegrityError on the public path. #943: timed-out turn persists under a thread id the error never reveals. #944: a thread_id from another session is silently accepted with no history. Both confirmed live on 0.1.24, present on dev, with fix PRs.
 - Review round 2 (Sakti, 8 points): all 8 checked against source and real, all fixed (title, dead --workers flag, grading edges, sqlite note, out-gemini marked excluded, video intermediates removed, 3.11+ stated, SSE limitation documented).
 - Bug hunt (~2h box): 4 processes x 50 concurrent puts on one SQLite store, 200/200, 0 errors. backup_to / restore_from roundtrip OK. supersede_by_contradiction basic path OK. Nothing new filed. Notes: docs/HUNT_NOTES.md.
 
@@ -40,7 +42,7 @@ Event: Cortensor Hackathon #5, building-block findings. SDK: OpenMinion 0.1.24, 
 | Functionality | 25% | 7.5 | audit + recall CLIs, pip-installable, unit tests, 4 live model runs committed under out*/ | Single SDK version; recall test is 30 questions, English only; guard refusals inflate the "unknown" bucket on glm |
 | SDK usage | 20% | 7.5 | Agent, memory store, MemoryRecord, memctl, session/thread ids, approval/policy paths; docs/BUILDING_BLOCKS_TESTED.md | Did not exercise reference-sqlite (sophiagraph) backend, Postgres, remote transport |
 | Reproducibility + demo | 20% | 8.5 | Clean anonymous clone + pip install + audit reproduces; keys only via env; live transcript committed | Video not yet uploaded; recall runs need a paid model key; CI workflow could not be pushed (token scope), CI is documented only |
-| Building-block findings | 25% | 8 | 3 issues + 3 fix PRs (#941-#946), each with one-command repro and fail-before/pass-after tests; #944 is a silent correctness bug (cross-session thread acceptance), #943 a real recoverability gap; guard-refusal finding with rates; 3-model corrections verdict with full counts | PRs pending review, none merged. Corrections lead turned out model-specific. Competitor overlap on session resumption stands |
+| Building-block findings | 25% | 8 | 4 issues + 4 fix PRs (#941/#942, #943/#945, #944/#946, #950/#951), each with one-command repro and fail-before/pass-after tests re-run by us; #944 is a silent correctness bug (cross-session thread acceptance), #943 a recoverability gap, #950 an error-type bug; guard-refusal finding with rates; 3-model corrections verdict with full counts | PRs pending review, none merged. Corrections lead turned out model-specific. Competitor overlap on session resumption stands |
 | Relevance | 10% | 7 | Directly about OpenMinion memory/session reliability | Narrow scope |
 | Weighted | | ~7.7 / 10 | | |
 

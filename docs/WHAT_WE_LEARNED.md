@@ -16,4 +16,5 @@
 9. A "task conditions" guard rejected our original setup wording ("Remember these project facts...") on Gemini and glm, but not on deepseek. Neutral phrasing ("for a quiz later, here are facts...") passed on all three.
 10. Testing with a capture server (count requests that contain the fact) is far more reliable than judging model answers.
 11. memctl cannot run on a standard home in released 0.1.24: `load_config` (modules/memory/config/parser.py) requires memory.yaml; no setup path writes it and there is no `memctl init`. On the dev branch this is already fixed (default-config fallback, verified from source), so we did not report it upstream.
-12. Honest scope: one SDK version, three models, 30 questions, single runs. #824 and #677 were already fixed in 0.1.24; we report them as regression checks. The Agent.run() resume gap is now issue #941 with fix PR #942.
+12. Re-superseding an already-superseded memory record raised a raw `sqlite3.IntegrityError` instead of `InvalidArgumentError` (filed as issue #950, fix PR #951): the stale-state guard only ran on the consolidation path (`expected_scope`), not the public one.
+13. Honest scope: one SDK version, three models, 30 questions, single runs. #824 and #677 were already fixed in 0.1.24; we report them as regression checks. The Agent.run() resume gap is now issue #941 with fix PR #942.

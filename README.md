@@ -65,6 +65,8 @@ A local capture server sits between OpenMinion and the model and counts how many
 - Fix PR [#945](https://github.com/openminion/openminion/pull/945): the timeout error now carries both, recovered best-effort from the session store. New test fails before, passes after. Pending review.
 - Issue [#944](https://github.com/openminion/openminion/issues/944): a `thread_id` minted by another session is silently accepted and runs with no history, tagged with the foreign thread id.
 - Fix PR [#946](https://github.com/openminion/openminion/pull/946): runtime-minted thread ids are validated against the session/conversation and rejected with `TurnRequestError`; custom labels unchanged. Pending review.
+- Issue [#950](https://github.com/openminion/openminion/issues/950): re-superseding an already-superseded memory record raises a raw `sqlite3.IntegrityError` instead of `InvalidArgumentError`.
+- Fix PR [#951](https://github.com/openminion/openminion/pull/951): the stale-state guard now runs unconditionally (consolidation path unchanged). New test fails before, passes after. Pending review.
 
 ## Error handling
 
@@ -83,7 +85,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Scored recall (30 questions, facts/corrections/traps) | yes, two modes, three models | no | no |
 | Memory records (expiry, GC, memctl, scopes, auto-memory content) | yes | partially (memory block) | no |
 | session_id vs thread_id | yes (also covered by MinionProbe #324/#541 and Minionbench Ops) | yes | yes |
-| Upstream impact | 3 issues filed (#941, #943, #944) + 3 fix PRs open (#942, #945, #946), pending review | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
+| Upstream impact | 4 issues filed (#941, #943, #944, #950) + 4 fix PRs open (#942, #945, #946, #951), pending review | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
 
 Session resumption overlap is acknowledged: MinionProbe (#324, #541) and Minionbench Ops both cover it. AgentAmnesia's distinct parts are the payload-per-request proof, the scored corrections/traps recall, and the memory-record tests.
 
