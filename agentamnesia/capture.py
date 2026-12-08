@@ -8,9 +8,29 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: the Authorization header must only go to the configured upstream."""
+
+    def redirect_request(self, *a, **k):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _safe_path(path: str) -> str | None:
+    """Return the path to append to the upstream, or None if it could change the target host."""
+    if path.startswith("/v1"):
+        path = path[3:]
+    if not path.startswith("/") or path.startswith("//") or "@" in path or "://" in path or "\\" in path:
+        return None
+    return path
 
 
 class CaptureServer:
@@ -43,22 +63,29 @@ class CaptureServer:
                     outer.requests.append(body)
                     outer.total += 1
                 if outer.mode == "forward":
-                    path = self.path
-                    if path.startswith("/v1"):
-                        path = path[3:]
-                    req = urllib.request.Request(
-                        outer.upstream + path,
-                        data=raw,
-                        headers={
-                            "content-type": "application/json",
-                            "authorization": self.headers.get("authorization", ""),
-                        },
-                    )
-                    try:
-                        with urllib.request.urlopen(req, timeout=120) as r:
-                            data, code = r.read(), r.status
-                    except urllib.error.HTTPError as e:
-                        data, code = e.read(), e.code
+                    path = _safe_path(self.path)
+                    if path is None:
+                        data, code = b'{"error": "capture server refused this request path"}', 400
+                    else:
+                        req = urllib.request.Request(
+                            outer.upstream + path,
+                            data=raw,
+                            headers={
+                                "content-type": "application/json",
+                                "authorization": self.headers.get("authorization", ""),
+                            },
+                        )
+                        try:
+                            with _OPENER.open(req, timeout=120) as r:
+                                data, code = r.read(), r.status
+                        except urllib.error.HTTPError as e:
+                            if 300 <= e.code < 400:
+                                data, code = b'{"error": "upstream redirect refused"}', 502
+                            else:
+                                data, code = e.read(), e.code
+                        except Exception as e:  # timeout, DNS, TLS, connection reset
+                            msg = json.dumps({"error": f"upstream unreachable: {type(e).__name__}"})
+                            data, code = msg.encode(), 502
                     self.send_response(code)
                 else:
                     out = {

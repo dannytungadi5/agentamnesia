@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.6 (2026-12-08)
+- Capture server (forward mode): it no longer follows redirects, so the `Authorization` header can only go to the configured upstream (a redirect now returns 502). Request paths that could change the target host (`@`, `//`, `://`, backslash) are refused with 400. Timeouts, DNS and connection errors return 502 instead of dropping the connection. 9 new tests in `tests/test_capture.py` (local upstream servers, including a redirect to a second server that must receive nothing).
+- `audit.yml` now installs with `pip install --require-hashes`. The v1.4.4 entry said both workflows did; only `watch.yml` did until this release.
+- Both workflows pin `actions/checkout` and `actions/setup-python` to commit SHAs (tag noted in a comment) and set a `concurrency` group. The watch job retries `git push` after `git pull --rebase`.
+- 41 unit tests passing.
+
 ## v1.4.5 (2026-12-08)
 - No code change. Marks the build-page text for the v1.4 line (watch mode, honest CI, reproducible audit, corrected README numbers, grader w3, hash-pinned dependencies).
 
