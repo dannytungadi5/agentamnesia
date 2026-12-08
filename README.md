@@ -18,6 +18,8 @@ All findings below reproduce on the released 0.1.25 except the `memctl` issue, w
 
 Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs/WHAT_WE_LEARNED.md](docs/WHAT_WE_LEARNED.md), [docs/SDK_WORKFLOW.md](docs/SDK_WORKFLOW.md).
 
+Re-verified on OpenMinion 0.1.25 (2026-12-08), deepseek-v4-flash via KelontongAI (OpenAI-compatible endpoint), 60/60 answered, 0 errors, raw artifacts in `out-0.1.25-kelontongai/`: session 9 correct / 4 confabulated / 15 missing / 2 guard refusals, thread 15 / 13 / 0 / 2. Present-fact recall: session 0/10, thread 7/10. Corrected facts: the old value still came back (0/10 correct in both modes). Guard refusals were lower than the 0.1.24 OpenRouter run (2/30 vs 6-7/30 after retry), so refusal rates are provider-dependent; the core findings (session recall broken, thread recall works, corrections ignored on deepseek) reproduce. Total provider cost for the full run: 0.459 Coin (~Rp 138 at the Standard pack rate).
+
 ## Demo
 
 Demo video: https://youtu.be/CL1l8GImnG4 (1:10)

@@ -25,6 +25,10 @@ def main(argv=None):
     r.add_argument("--regrade", action="store_true",
                    help="offline only: re-grade recorded replies with the current grader, "
                         "keeps the old report as RECALL_REPORT.pre-regrade.md")
+    w = sub.add_parser("watch", help="re-run the stub probes, log to REGRESSION_LOG.md, "
+                                     "flag new SDK versions (exit 2) and regressions (exit 1)")
+    w.add_argument("--out", default="out")
+    w.add_argument("--log", default="REGRESSION_LOG.md")
     args = ap.parse_args(argv)
 
     if args.cmd == "audit":
@@ -35,6 +39,9 @@ def main(argv=None):
         res = probes.run_all(mode=mode, base_url=args.base_url, model=args.model, api_key=key)
         print(report.save(res, mode, args.model if args.live else "stub (no model)", args.out))
     else:
+        if args.cmd == "watch":
+            from . import watch
+            sys.exit(watch.run(out_dir=args.out, log_path=args.log))
         from . import recall
         if getattr(args, "regrade", False):
             recall.regrade(args.out)

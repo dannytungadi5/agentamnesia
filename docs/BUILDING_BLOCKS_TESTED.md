@@ -54,4 +54,6 @@ Deterministic audit re-run against the released `openminion==0.1.25` (now pinned
 
 Unit tests: 21 passing on 0.1.25 (includes the grader w2 boundary, abstain-window and past-framing cases).
 
+Live-model recall on 0.1.25, deepseek-v4-flash via KelontongAI (2026-12-08, full 30-question run, both modes, artifacts in out-0.1.25-kelontongai/): session 9 correct / 4 confabulated / 15 missing / 2 guard refusals; thread 15 / 13 / 0 / 2. Present facts: session 0/10, thread 7/10. Corrected facts: 0/10 correct in both modes (old value returned). Traps: 9/10 (session) and 8/10 (thread) honest abstentions. Guard refusals: 2/30 both modes after one retry (vs 6-7/30 on the 0.1.24 OpenRouter run; refusal rate varies by provider route). The 0.1.24 findings reproduce on 0.1.25: session_id recall does not work, thread_id recall works, deepseek-v4-flash still returns corrected-away values. Real cost: 0.459 Coin (~Rp 138).
+
 Live-model recall on 0.1.25: gemini-3.5-flash-lite (AI Studio OpenAI-compatible endpoint) had BOTH setup turns refused by the SDK task-conditions guard ("I could not safely update the task conditions") - the same behavior as the earlier Gemini attempt on 0.1.24 - so there are no valid Gemini recall rows and we make no Gemini claims. deepseek-v4-flash / glm-5.3-flash / kimi-k3 recall numbers above are from 0.1.24 and were not re-run in this pass.

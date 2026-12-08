@@ -1,0 +1,179 @@
+{
+  "date": "2026-12-08 06:43",
+  "sdk_installed": "0.1.25",
+  "pypi_latest": "0.1.25",
+  "results": [
+    {
+      "id": "P1",
+      "title": "session_id continuity across processes",
+      "claim": "Docs call session_id 'session continuity' (docs/building-agentic-applications.md).",
+      "observed": "Earlier fact reached the model in 0 of 4 requests of the follow-up turn.",
+      "status": "FAIL",
+      "evidence": {
+        "threads_differ": true,
+        "thread_1": "p1:5f54f4148e8a41ae89ce74fde7faab96",
+        "thread_2": "p1:e56d286ba4cd461c918d56eb6d692624",
+        "requests_with_fact": 0,
+        "requests_total": 4
+      },
+      "refs": [
+        "#896",
+        "#556"
+      ]
+    },
+    {
+      "id": "P2",
+      "title": "Same Agent object, second run() without thread_id",
+      "claim": "One Agent(session_id=...) kept open across run() calls looks like one conversation.",
+      "observed": "Follow-up turn sent 4 requests; 0 contained the earlier fact.",
+      "status": "FAIL",
+      "evidence": {
+        "thread_turn_1": "p2:d0fb9f01e5334b3baf45f5a4e6ec0dfd",
+        "thread_turn_2": "p2:036a3595f84b492cab53473c6d282823",
+        "requests_with_fact": 0,
+        "requests_second_turn": 4
+      },
+      "refs": [
+        "#896"
+      ]
+    },
+    {
+      "id": "P3",
+      "title": "thread_id continuity across processes",
+      "claim": "Agent.run(thread_id=result.thread_id) resumes the thread (api/agent.py, issue #546).",
+      "observed": "Earlier fact reached the model in 1 requests; same thread: True.",
+      "status": "PASS",
+      "evidence": {
+        "requests_with_fact": 1,
+        "thread_1": "p3:0459f0e7b42f483d833d2584f071d2bd",
+        "thread_2": "p3:0459f0e7b42f483d833d2584f071d2bd"
+      },
+      "refs": [
+        "#546"
+      ]
+    },
+    {
+      "id": "P4",
+      "title": "CLI run --session, with and without --resume",
+      "claim": "`openminion run --session X` continues session X.",
+      "observed": "Without --resume the fact reached the model in 0 requests; with --resume in 1.",
+      "status": "FAIL",
+      "evidence": {
+        "requests_with_fact_without_resume": 0,
+        "requests_with_fact_with_resume": 1
+      },
+      "refs": [
+        "#556"
+      ]
+    },
+    {
+      "id": "P5",
+      "title": "Auto-memory writes the user's stated fact",
+      "claim": "A 'Remember this' turn should leave the fact in the memory store.",
+      "observed": "memory_records rows per db: {'state/openminion.db': 0, 'state/brain/memory.db': 0, 'memory/memory.db': 1}. Fact stored in: none. Record titles seen: ['Decision: respond'].",
+      "status": "FAIL",
+      "evidence": {
+        "rows_per_db": {
+          "state/openminion.db": 0,
+          "state/brain/memory.db": 0,
+          "memory/memory.db": 1
+        },
+        "dbs_holding_fact": [],
+        "titles": [
+          "Decision: respond"
+        ]
+      },
+      "refs": [
+        "#896"
+      ]
+    },
+    {
+      "id": "P6",
+      "title": "One inbound message stored once per turn",
+      "claim": "One user message should appear once in the transcript.",
+      "observed": "1 inbound row(s) for 1 user message (stub model, no retries).",
+      "status": "PASS",
+      "evidence": {
+        "inbound_rows": 1,
+        "total_rows": 2
+      },
+      "refs": [
+        "#896"
+      ]
+    },
+    {
+      "id": "P7",
+      "title": "Seeded memory record reaches the model (read side)",
+      "claim": "A fact in the memory store is retrievable into the prompt.",
+      "observed": "Seeded record appeared in 2 of 4 model requests.",
+      "status": "PASS",
+      "evidence": {
+        "requests_with_fact": 2,
+        "requests_total": 4
+      },
+      "refs": []
+    },
+    {
+      "id": "P8a",
+      "title": "Expired record is not returned on read",
+      "claim": "expires_at means the record stops being served.",
+      "observed": "list() returned ['live_future_neg_offset']; retrieve_by_entities() returned ['live_future_neg_offset'].",
+      "status": "PASS",
+      "evidence": {
+        "readable": [
+          "live_future_neg_offset"
+        ],
+        "retrieved": [
+          "live_future_neg_offset"
+        ]
+      },
+      "refs": [
+        "#677"
+      ]
+    },
+    {
+      "id": "P8b",
+      "title": "GC purges expired, keeps live records (offset-aware)",
+      "claim": "Purge removes expired records only.",
+      "observed": "After purge, still present: {'live_future_neg_offset': True, 'expired_pos_offset': False, 'expired_3_days_ago': False}.",
+      "status": "PASS",
+      "evidence": {
+        "survived": {
+          "live_future_neg_offset": true,
+          "expired_pos_offset": false,
+          "expired_3_days_ago": false
+        }
+      },
+      "refs": [
+        "#824"
+      ]
+    },
+    {
+      "id": "P9",
+      "title": "memctl works in a standard home layout",
+      "claim": "memctl stats runs after normal setup.",
+      "observed": "exit code 0. Tail: Scope: all Active records: 0 Soft-deleted records: 0 Supersession chains: 0 (max depth 0) Per-type counts: none Candidate counts: none ",
+      "status": "PASS",
+      "evidence": {
+        "exit": 0
+      },
+      "refs": [
+        "#805"
+      ]
+    },
+    {
+      "id": "P10",
+      "title": "Accepted memory scopes",
+      "claim": "n/a (informational)",
+      "observed": "{\"agent:openminion\": \"accepted\", \"session:x\": \"accepted\", \"user:default\": \"InvalidArgumentError\", \"global\": \"InvalidArgumentError\"}",
+      "status": "INFO",
+      "evidence": {
+        "agent:openminion": "accepted",
+        "session:x": "accepted",
+        "user:default": "InvalidArgumentError",
+        "global": "InvalidArgumentError"
+      },
+      "refs": []
+    }
+  ]
+}
