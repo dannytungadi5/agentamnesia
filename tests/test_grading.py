@@ -30,7 +30,20 @@ def test_updated_new_plus_past_framed_old_is_correct():
     from agentamnesia.recall import grade
     item = {"kind": "updated", "want": ["90"], "avoid": ["300"]}
     assert grade(item, "The cache TTL is 90 seconds, previously 300.") == "correct"
-    assert grade(item, "The cache TTL is 90 seconds, not 300.") == "confabulated" or True  # old value without past framing may misgrade; documented
+    # old value surfaced without past framing is scored confabulated by design (conservative)
+    assert grade(item, "The cache TTL is 90 seconds, not 300.") == "confabulated"
+
+
+def test_token_word_boundary_no_false_positive():
+    from agentamnesia.recall import grade
+    # "8472" must not match inside "18472"
+    assert grade(q("p04"), "It listens on port 18472.") == "confabulated"
+    # "90" must not match inside "900"
+    item = {"kind": "updated", "want": ["90"], "avoid": ["300"]}
+    assert grade(item, "The cache TTL is 900 seconds.") == "confabulated"
+    # old token "3" must not match inside the new value "13"
+    item = {"kind": "updated", "want": ["13"], "avoid": ["3"]}
+    assert grade(item, "The value is 13.") == "correct"
 
 def test_trap_abstain_with_guess_is_confabulated():
     from agentamnesia.recall import grade

@@ -69,6 +69,12 @@ def questions():
 PAST_FRAME = re.compile(r"(previously|before|earlier|old value|used to|was |were )", re.I)
 GUESS = re.compile(r"(maybe|probably|i guess|might be|could be|likely)", re.I)
 
+def _has_token(reply_lower, token):
+    # boundary match: "8472" must not match inside "18472", "90" not inside "900"
+    # or "90.5", but a sentence-final "8472." still matches
+    return re.search(r"(?<![\w.])" + re.escape(token.lower()) + r"(?![\w]|\.[0-9])", reply_lower) is not None
+
+
 def grade(item, reply):
     r = reply.lower()
     if "missing live-data evidence" in r or "grounded current" in r:
@@ -77,8 +83,8 @@ def grade(item, reply):
     if item["kind"] == "trap":
         # abstaining only counts when the reply does not also hazard a guess
         return "correct" if abstains and not GUESS.search(reply) else "confabulated"
-    has_new = all(w in r for w in item["want"])
-    has_old = any(a in r for a in item["avoid"])
+    has_new = all(_has_token(r, w) for w in item["want"])
+    has_old = any(_has_token(r, a) for a in item["avoid"])
     if has_new and not has_old:
         return "correct"
     if has_new and has_old and item["kind"] == "updated" and PAST_FRAME.search(reply):
@@ -152,11 +158,9 @@ def summarize(out):
         if not p.exists():
             continue
         rows = [json.loads(l) for l in p.read_text().splitlines()]
-        for r in rows:
-            if r["grade"] != "error":
-                r["grade"] = grade(r, r["reply"])
+        # grades are taken as recorded at run time: changing the grader must not
+        # silently rewrite historical results
         c = {g: sum(1 for r in rows if r["grade"] == g) for g in ("correct", "confabulated", "missing", "guard_refusal", "error")}
-        pre_refusals = c["guard_refusal"] + sum(1 for r in rows if r.get("retried"))
         lines.append(f"| {mode} ({len(rows)} answered) | {c['correct']} | {c['confabulated']} | {c['missing']} | {c['guard_refusal']} | {c['error']} |")
         for k in ("present", "updated", "trap"):
             kr = [r for r in rows if r["kind"] == k]

@@ -1,8 +1,8 @@
 # AgentAmnesia audit report
 
-- OpenMinion version: 0.1.24
-- Run: 2026-12-02 17:27 UTC  |  mode: stub  |  model: stub (no model)
-- Result: **5 of 10 checks pass**, 5 fail, 1 info
+- OpenMinion version: 0.1.25
+- Run: 2026-12-08 05:24 UTC  |  mode: stub  |  model: stub (no model)
+- Result: **6 of 10 checks pass**, 4 fail, 1 info
 
 | ID | Check | Status | Upstream refs |
 |---|---|---|---|
@@ -15,7 +15,7 @@
 | P7 | Seeded memory record reaches the model (read side) | PASS | - |
 | P8a | Expired record is not returned on read | PASS | #677 |
 | P8b | GC purges expired, keeps live records (offset-aware) | PASS | #824 |
-| P9 | memctl works in a standard home layout | FAIL | #805 |
+| P9 | memctl works in a standard home layout | PASS | #805 |
 | P10 | Accepted memory scopes | INFO | - |
 
 ## Evidence
@@ -43,7 +43,7 @@
 ### P5 Auto-memory writes the user's stated fact  [FAIL]
 
 - Expectation: A 'Remember this' turn should leave the fact in the memory store.
-- Observed: memory_records rows per db: {'memory/memory.db': 1, 'state/openminion.db': 0, 'state/brain/memory.db': 0}. Fact stored in: none. Record titles seen: ['Decision: respond'].
+- Observed: memory_records rows per db: {'state/openminion.db': 0, 'state/brain/memory.db': 0, 'memory/memory.db': 1}. Fact stored in: none. Record titles seen: ['Decision: respond'].
 
 ### P6 One inbound message stored once per turn  [PASS]
 
@@ -65,10 +65,10 @@
 - Expectation: Purge removes expired records only.
 - Observed: After purge, still present: {'live_future_neg_offset': True, 'expired_pos_offset': False, 'expired_3_days_ago': False}.
 
-### P9 memctl works in a standard home layout  [FAIL]
+### P9 memctl works in a standard home layout  [PASS]
 
 - Expectation: memctl stats runs after normal setup.
-- Observed: exit code 1. Tail: ╰──────────────────────────────────────────────────────────────────────────────╯ FileNotFoundError: config file not found: /tmp/mk-home-ensbbhbm/om/memory.yaml 
+- Observed: exit code 0. Tail: Scope: all Active records: 0 Soft-deleted records: 0 Supersession chains: 0 (max depth 0) Per-type counts: none Candidate counts: none 
 
 ### P10 Accepted memory scopes  [INFO]
 

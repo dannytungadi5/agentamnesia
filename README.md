@@ -4,13 +4,15 @@
 
 AgentAmnesia is a small test harness for the OpenMinion SDK. It checks session and memory behavior two ways: deterministic probes that need no real model, and a scored 30-question recall test against a real model. Built for Cortensor Hackathon #5 (building-block findings).
 
-## What it found (OpenMinion 0.1.24)
+## What it found (OpenMinion 0.1.24, deterministic probes re-verified on 0.1.25)
+
+All findings below reproduce on the released 0.1.25 except the `memctl` issue, which is fixed there (see the P9 note). Recall numbers are from 0.1.24 live-model runs unless noted; the deterministic audit and unit tests were re-run on 0.1.25 on 2026-12-08.
 
 - `session_id` alone does not carry a conversation into a new process. Pass the `thread_id` from the previous result, or use CLI `--resume`. The SDK docs call `session_id` "session continuity", so this is mostly a documentation gap. It matches the behavior reported in issue #896.
 - With `thread_id`, original facts are recalled 9/10 (0/10 with `session_id` only), on deepseek-v4-flash.
 - Corrections verdict across 3 models (10 corrected-fact questions each, thread mode): the OLD value came back only on deepseek-v4-flash (6 of 10 answers, 0/10 correct). glm-5.3-flash: 2/10 correct, both new value, 8 guard refusals. kimi-k3: 3/10 correct, all new value, 3 confabulated, 1 missing, 3 provider errors. No model besides deepseek returned an old value, so "corrections ignored" is deepseek-specific on current evidence; the glm/kimi samples are small (2 and 3 usable answers).
 - The SDK freshness guard itself is a finding: it replaced plain recall answers with a canned "missing live-data evidence" refusal: 6/30 on deepseek-v4-flash, 8/10 updated questions on glm-5.3-flash even after one reworded retry. The harness reports the refusal rate before and after the retry and keeps guard refusals as their own bucket.
-- `memctl` is unusable on the released 0.1.24: it requires a `memory.yaml` that no setup path generates (it also fails with "memory.yaml not found" in a standard home layout), and there is no `memctl init` (repro: `OPENMINION_HOME=$(mktemp -d)/om memctl stats` -> FileNotFoundError). Already fixed on the dev branch (default-config fallback), so not reported upstream.
+- `memctl` was unusable on the released 0.1.24: it required a `memory.yaml` that no setup path generated, and there was no `memctl init`. Fixed in the released 0.1.25 (default-config fallback); kept as regression check P9, which now passes.
 - Auto-memory stores decision records, not user facts.
 - Already fixed in 0.1.24 and kept as regression checks: expiry on read and GC with timezone offsets (#824, #677). Duplicate inbound storage (reported as 5x) did not reproduce.
 
@@ -54,7 +56,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 
 | Criterion | Weight | Where |
 |---|---|---|
-| Functionality | 25% | audit + recall commands, 8 unit tests |
+| Functionality | 25% | audit + recall commands, 9 unit tests |
 | SDK usage | 20% | Agent, run, thread_id, memory store, memctl |
 | Reproducibility and demo | 20% | one command audit, fixed questions, demo video |
 | Building-block findings | 25% | docs/BUILDING_BLOCKS_TESTED.md, docs/WHAT_WE_LEARNED.md |
@@ -63,13 +65,13 @@ A local capture server sits between OpenMinion and the model and counts how many
 ## Upstream impact
 
 - Issue [#941](https://github.com/openminion/openminion/issues/941): `Agent.run()` has no resume option (the API gap this project documented).
-- Fix PR [#942](https://github.com/openminion/openminion/pull/942): adds `resume=True` to `Agent.run()`/`run_stream()` (CLI `--resume` parity), 3 new tests, one-command repro. Pending review.
+- Fix PR [#942](https://github.com/openminion/openminion/pull/942): adds `resume=True` to `Agent.run()`/`run_stream()` (CLI `--resume` parity), 3 new tests, one-command repro. **Merged into dev**; Cortensor's own DevLog lists "resume existing threads directly through the Python SDK" as an upcoming SDK feature.
 - Issue [#943](https://github.com/openminion/openminion/issues/943): a timed-out turn persists its message and events under a real thread id, but `TurnTimeoutError` carries no `session_id`/`thread_id`, so the partial turn is unrecoverable from the API.
 - Fix PR [#945](https://github.com/openminion/openminion/pull/945): the timeout error now carries both, recovered best-effort from the session store. New test fails before, passes after. Pending review.
 - Issue [#944](https://github.com/openminion/openminion/issues/944): a `thread_id` minted by another session is silently accepted and runs with no history, tagged with the foreign thread id.
-- Fix PR [#946](https://github.com/openminion/openminion/pull/946): runtime-minted thread ids are validated against the session/conversation and rejected with `TurnRequestError`; custom labels unchanged. Pending review.
+- Fix PR [#946](https://github.com/openminion/openminion/pull/946): closed without merge after maintainer review - the prefix-shape ownership check inferred ownership from a naming convention, which the established suite pins as supported behavior. The bounded proposal based on stored session/conversation associations is recorded on the issue. Issue #944 stays open; impact is integrity (silent resume failure), not cross-session data access: all session-store reads are scoped by `session_id`.
 - Issue [#950](https://github.com/openminion/openminion/issues/950): re-superseding an already-superseded memory record raises a raw `sqlite3.IntegrityError` instead of `InvalidArgumentError`.
-- Fix PR [#951](https://github.com/openminion/openminion/pull/951): the stale-state guard now runs unconditionally (consolidation path unchanged). New test fails before, passes after. Pending review.
+- Fix PR [#951](https://github.com/openminion/openminion/pull/951): the stale-state guard now runs unconditionally (consolidation path unchanged). New test fails before, passes after. **Merged into dev** ("SQLite memory updates receive stronger protection against stale changes" in Cortensor's DevLog).
 - Issue [#952](https://github.com/openminion/openminion/issues/952): cancelling a turn via `cancel_event` raises a bare `RuntimeError("Turn cancelled.")` with no `session_id`/`thread_id`, though the inbound message is already persisted.
 - Fix PR [#953](https://github.com/openminion/openminion/pull/953): raises a dedicated `TurnCancelledError` carrying both ids. New test fails before, passes after. Pending review.
 - Issue [#954](https://github.com/openminion/openminion/issues/954): the Postgres memory store has the same stale re-supersede crash as #950 (raw `sqlalchemy.exc.IntegrityError` on the public path); #951 patched only the SQLite store.

@@ -1,9 +1,9 @@
 {
   "meta": {
-    "openminion": "0.1.24",
+    "openminion": "0.1.25",
     "mode": "stub",
     "model": "stub (no model)",
-    "when": "2026-12-02 17:27 UTC"
+    "when": "2026-12-08 05:24 UTC"
   },
   "results": [
     {
@@ -14,8 +14,8 @@
       "status": "FAIL",
       "evidence": {
         "threads_differ": true,
-        "thread_1": "p1:a3b9ed17e26f4544a5f630a833a4db9a",
-        "thread_2": "p1:6c755a5530344a94be17673bfbf547fa",
+        "thread_1": "p1:9243674a58bb4385bafb2b6dcf168603",
+        "thread_2": "p1:373f29490dc147e8a08abd460b22f37a",
         "requests_with_fact": 0,
         "requests_total": 4
       },
@@ -31,8 +31,8 @@
       "observed": "Follow-up turn sent 4 requests; 0 contained the earlier fact.",
       "status": "FAIL",
       "evidence": {
-        "thread_turn_1": "p2:ca43eb5352ed4eb49a3e97d6160b6102",
-        "thread_turn_2": "p2:47a54ab622f04d86809126f7dd4d7081",
+        "thread_turn_1": "p2:612f0e91153e4123b3c5f82cf3a622ff",
+        "thread_turn_2": "p2:eee67236423047388e904da05a975b46",
         "requests_with_fact": 0,
         "requests_second_turn": 4
       },
@@ -48,8 +48,8 @@
       "status": "PASS",
       "evidence": {
         "requests_with_fact": 1,
-        "thread_1": "p3:5130d1d09c644858b6236de2b8b10b74",
-        "thread_2": "p3:5130d1d09c644858b6236de2b8b10b74"
+        "thread_1": "p3:8983fbb9b08d4d99bc416b6fa1b9479d",
+        "thread_2": "p3:8983fbb9b08d4d99bc416b6fa1b9479d"
       },
       "refs": [
         "#546"
@@ -73,13 +73,13 @@
       "id": "P5",
       "title": "Auto-memory writes the user's stated fact",
       "claim": "A 'Remember this' turn should leave the fact in the memory store.",
-      "observed": "memory_records rows per db: {'memory/memory.db': 1, 'state/openminion.db': 0, 'state/brain/memory.db': 0}. Fact stored in: none. Record titles seen: ['Decision: respond'].",
+      "observed": "memory_records rows per db: {'state/openminion.db': 0, 'state/brain/memory.db': 0, 'memory/memory.db': 1}. Fact stored in: none. Record titles seen: ['Decision: respond'].",
       "status": "FAIL",
       "evidence": {
         "rows_per_db": {
-          "memory/memory.db": 1,
           "state/openminion.db": 0,
-          "state/brain/memory.db": 0
+          "state/brain/memory.db": 0,
+          "memory/memory.db": 1
         },
         "dbs_holding_fact": [],
         "titles": [
@@ -155,10 +155,10 @@
       "id": "P9",
       "title": "memctl works in a standard home layout",
       "claim": "memctl stats runs after normal setup.",
-      "observed": "exit code 1. Tail: \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f FileNotFoundError: config file not found: /tmp/mk-home-ensbbhbm/om/memory.yaml ",
-      "status": "FAIL",
+      "observed": "exit code 0. Tail: Scope: all Active records: 0 Soft-deleted records: 0 Supersession chains: 0 (max depth 0) Per-type counts: none Candidate counts: none ",
+      "status": "PASS",
       "evidence": {
-        "exit": 1
+        "exit": 0
       },
       "refs": [
         "#805"

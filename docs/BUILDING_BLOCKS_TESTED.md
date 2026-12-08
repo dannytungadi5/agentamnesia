@@ -34,3 +34,24 @@ Full per-probe output: `out/AUDIT_REPORT.md`, `out/RECALL_REPORT.md`, `out/*.jso
 Model 2 (glm-5.3-flash, thread route): present facts 7/10 correct (3 guard refusals); corrected facts 2 answered, both NEW value, 8 guard refusals (retry did not recover any).
 Model 3 (kimi-k3, thread route, paraphrased questions): corrected facts 3 correct (NEW value), 3 misformatted/abstaining, 1 missing, 3 SDK errors; no old values.
 Conclusion: corrections-ignored is deepseek-v4-flash specific. Guard refusal rates (before/after one reworded retry) are reported per run in out/RECALL_REPORT.md.
+
+## Re-verified on 0.1.25 (2026-12-08)
+
+Deterministic audit re-run against the released `openminion==0.1.25` (now pinned in requirements.txt):
+
+| Probe | 0.1.24 | 0.1.25 |
+|---|---|---|
+| P1 session_id continuity | FAIL | FAIL (unchanged) |
+| P2 second run() without thread_id | FAIL | FAIL (unchanged) |
+| P3 thread_id continuity | PASS | PASS |
+| P4 CLI --session without --resume | FAIL | FAIL (unchanged) |
+| P5 auto-memory stores user facts | FAIL | FAIL (unchanged) |
+| P6 one inbound stored once | PASS | PASS |
+| P7 seeded record reaches model | PASS | PASS |
+| P8a/P8b expiry + GC | PASS | PASS |
+| P9 memctl standard home | FAIL | **PASS (fix shipped in 0.1.25)** |
+| P10 memory scopes | INFO | INFO (unchanged) |
+
+Unit tests: 9 passing on 0.1.25 (includes the new grader word-boundary cases).
+
+Live-model recall on 0.1.25: gemini-3.5-flash-lite (AI Studio OpenAI-compatible endpoint) had BOTH setup turns refused by the SDK task-conditions guard ("I could not safely update the task conditions") - the same behavior as the earlier Gemini attempt on 0.1.24 - so there are no valid Gemini recall rows and we make no Gemini claims. deepseek-v4-flash / glm-5.3-flash / kimi-k3 recall numbers above are from 0.1.24 and were not re-run in this pass.
