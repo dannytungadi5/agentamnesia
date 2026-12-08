@@ -3,7 +3,16 @@
     "openminion": "0.1.25",
     "mode": "stub",
     "model": "stub (no model)",
-    "when": "2026-12-08 05:24 UTC"
+    "environment": {
+      "python": "3.12.16",
+      "platform": "Linux",
+      "httpx": "0.29.0",
+      "openminion": "0.1.25",
+      "proxy_vars_set": [],
+      "no_proxy_set": false,
+      "no_proxy_has_bracketed_ipv6": false
+    },
+    "when": "2026-12-08 10:31 UTC"
   },
   "results": [
     {
@@ -14,8 +23,8 @@
       "status": "FAIL",
       "evidence": {
         "threads_differ": true,
-        "thread_1": "p1:9243674a58bb4385bafb2b6dcf168603",
-        "thread_2": "p1:373f29490dc147e8a08abd460b22f37a",
+        "thread_1": "p1:ab6af8ee0b0e46dd8a0f9eac823848c5",
+        "thread_2": "p1:b6e3cde275a84e99a141f4c63cc30610",
         "requests_with_fact": 0,
         "requests_total": 4
       },
@@ -31,8 +40,8 @@
       "observed": "Follow-up turn sent 4 requests; 0 contained the earlier fact.",
       "status": "FAIL",
       "evidence": {
-        "thread_turn_1": "p2:612f0e91153e4123b3c5f82cf3a622ff",
-        "thread_turn_2": "p2:eee67236423047388e904da05a975b46",
+        "thread_turn_1": "p2:d200c9062c5b4035b39772694b319fa1",
+        "thread_turn_2": "p2:25b1c230476445eb98ac347902ce4be9",
         "requests_with_fact": 0,
         "requests_second_turn": 4
       },
@@ -48,8 +57,8 @@
       "status": "PASS",
       "evidence": {
         "requests_with_fact": 1,
-        "thread_1": "p3:8983fbb9b08d4d99bc416b6fa1b9479d",
-        "thread_2": "p3:8983fbb9b08d4d99bc416b6fa1b9479d"
+        "thread_1": "p3:d4ce11b6431645658b8c3ba6f24f552b",
+        "thread_2": "p3:d4ce11b6431645658b8c3ba6f24f552b"
       },
       "refs": [
         "#546"
@@ -73,13 +82,13 @@
       "id": "P5",
       "title": "Auto-memory writes the user's stated fact",
       "claim": "A 'Remember this' turn should leave the fact in the memory store.",
-      "observed": "memory_records rows per db: {'state/openminion.db': 0, 'state/brain/memory.db': 0, 'memory/memory.db': 1}. Fact stored in: none. Record titles seen: ['Decision: respond'].",
+      "observed": "memory_records rows per db: {'state/openminion.db': 0, 'memory/memory.db': 1, 'state/brain/memory.db': 0}. Fact stored in: none. Record titles seen: ['Decision: respond'].",
       "status": "FAIL",
       "evidence": {
         "rows_per_db": {
           "state/openminion.db": 0,
-          "state/brain/memory.db": 0,
-          "memory/memory.db": 1
+          "memory/memory.db": 1,
+          "state/brain/memory.db": 0
         },
         "dbs_holding_fact": [],
         "titles": [

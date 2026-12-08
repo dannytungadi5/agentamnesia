@@ -61,7 +61,7 @@ jobs:
           CODE: ${{ steps.watch.outputs.exit }}
         run: |
           case "$CODE" in
-            1) title="watch: probe status changed"; why="a stub probe differs from the baseline or the expected table" ;;
+            1) title="watch: probe status changed"; why="a stub probe differs from the baseline or the expected table (probes P5, P6 and P10 read SDK internals such as the memory_records table, so a renamed internal can show up as a changed probe without a behavior change)" ;;
             2) title="New openminion version on PyPI"; why="PyPI has a newer openminion than the pinned version" ;;
             3) title="watch: no usable baseline"; why="out/audit.json is missing, empty or unreadable" ;;
             4) title="watch: preflight failed, no probe ran"; why="the runner could not make a local httpx call to the capture server, so no probe was run" ;;

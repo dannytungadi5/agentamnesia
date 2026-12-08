@@ -1,6 +1,9 @@
 import json
+from pathlib import Path
 
 from agentamnesia import expected, watch
+
+REPO = Path(__file__).resolve().parent.parent
 
 
 def _res(**over):
@@ -10,7 +13,7 @@ def _res(**over):
 
 
 def test_expected_table_matches_committed_audit():
-    committed = json.load(open("out/audit.json"))
+    committed = json.loads((REPO / "out" / "audit.json").read_text())
     rows = committed["results"] if isinstance(committed, dict) else committed
     assert {r["id"]: r["status"] for r in rows} == expected.EXPECTED
 

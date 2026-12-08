@@ -1,7 +1,8 @@
 # AgentAmnesia audit report
 
 - OpenMinion version: 0.1.25
-- Run: 2026-12-08 05:24 UTC  |  mode: stub  |  model: stub (no model)
+- Environment: Python 3.12.16, httpx 0.29.0, proxy variables set: no
+- Run: 2026-12-08 10:31 UTC  |  mode: stub  |  model: stub (no model)
 - Result: **6 of 10 checks pass**, 4 fail, 1 info
 
 | ID | Check | Status | Upstream refs |
@@ -43,7 +44,7 @@
 ### P5 Auto-memory writes the user's stated fact  [FAIL]
 
 - Expectation: A 'Remember this' turn should leave the fact in the memory store.
-- Observed: memory_records rows per db: {'state/openminion.db': 0, 'state/brain/memory.db': 0, 'memory/memory.db': 1}. Fact stored in: none. Record titles seen: ['Decision: respond'].
+- Observed: memory_records rows per db: {'state/openminion.db': 0, 'memory/memory.db': 1, 'state/brain/memory.db': 0}. Fact stored in: none. Record titles seen: ['Decision: respond'].
 
 ### P6 One inbound message stored once per turn  [PASS]
 

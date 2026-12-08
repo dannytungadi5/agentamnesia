@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.8 (2026-12-08)
+- Baseline re-run: `out/audit.json` and `out/AUDIT_REPORT.md` were last written in v1.1 and carried no environment. Re-generated with `audit --out out` (Python 3.12.16, httpx 0.29.0, no proxy variables, openminion 0.1.25): statuses unchanged (6 PASS, 4 FAIL: P1, P2, P4, P5, 1 INFO). The report now has an Environment line and `audit.json` has `meta.environment`. The only other diff is the dict order in the P5 evidence line.
+- Tests for code that had none: `worker_env` (proxy variables and unlisted secrets removed, no bracketed IPv6 in NO_PROXY), `_flag_unusable` (worker crash and zero requests become ERROR, other probes untouched), `preflight` (clean run and a failing subprocess), and `watch.run` end to end (ok, status change, new SDK, no baseline, `--simulate-change` writes nothing, status-only `watch-last.json`). 11 new tests in `tests/test_env_and_probes.py`.
+- `test_expected_table_matches_committed_audit` reads `out/audit.json` relative to the repo, not the current directory.
+- The watch issue text for exit 1 now says that P5, P6 and P10 read SDK internals, so a rename can show as a changed probe without a behavior change.
+- 59 unit tests passing.
+
 ## v1.4.7 (2026-12-08)
 - Exit-code contract. New `agentamnesia/exitcodes.py`. `audit`: 0 ok, 1 differs from the expected table, 4 preflight failed, 5 a probe errored, 6 bad usage (before, every failure was exit 1). `watch`: 0 ok, 1 probe changed, 2 newer SDK, 3 no baseline, 4 preflight failed, 5 watch could not complete. A failed preflight is now a `PreflightFailed` error, so `watch` no longer reports "probe status changed" when no probe ran, and an unexpected exception in `watch` is exit 5 instead of a traceback with exit 1. When a status change and a newer SDK apply together, exit 1 wins (now stated in the `watch` docstring and the README).
 - `watch.yml` opens at most one issue per kind (same title per exit code) instead of skipping when any `watch` issue is open, so a new-SDK issue no longer hides a later probe change. Exit 4 and 5 get their own issue titles, do not commit a log row, and fail the job; exit 2 still only opens an issue.
