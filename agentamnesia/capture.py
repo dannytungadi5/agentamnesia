@@ -6,7 +6,9 @@ Two modes:
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import socket
 import threading
 import urllib.error
 import urllib.parse
@@ -26,6 +28,7 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 
 MAX_REQUEST_BYTES = 8 * 1024 * 1024    # bigger request bodies get 413
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # bigger upstream replies get 502
+READ_TIMEOUT = 30                      # seconds a client may stall mid-body before its connection is dropped
 _LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
@@ -43,7 +46,9 @@ def _safe_path(path: str) -> str | None:
         if nxt == dec:
             break
         dec = nxt
-    if "\\" in dec or "@" in dec or "\x00" in dec:
+    # ";" can split path parameters on some servers, and a replacement char means the
+    # percent-encoding was not valid UTF-8 (overlong encodings such as %c0%ae)
+    if "\\" in dec or "@" in dec or "\x00" in dec or ";" in dec or "\ufffd" in dec:
         return None
     if any(seg in (".", "..") for seg in dec.split("/")):
         return None
@@ -53,6 +58,14 @@ def _safe_path(path: str) -> str | None:
 def _check_upstream(upstream: str) -> None:
     u = urllib.parse.urlparse(upstream)
     host = u.hostname or ""
+    if u.username or u.password:
+        raise ValueError(f"refusing upstream with userinfo {upstream!r}")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and ip.is_link_local:
+        raise ValueError(f"refusing link-local upstream {upstream!r}")
     if u.scheme == "https" and host:
         return
     if u.scheme == "http" and host in _LOOPBACK:
@@ -70,13 +83,17 @@ class CaptureServer:
             _check_upstream(self.upstream)
         self.reply = reply
         self.requests: list[dict] = []
-        self.total = 0  # every request ever received; clear() does not reset it
+        self.total = 0  # recorded requests (refused ones are not counted); clear() does not reset it
         self._lock = threading.Lock()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *a):  # silence
                 pass
+
+            def setup(self):
+                super().setup()
+                self.connection.settimeout(READ_TIMEOUT)  # a stalled body read must not park the thread
 
             def _reply(self, code, data):
                 self.send_response(code)
@@ -86,52 +103,61 @@ class CaptureServer:
                 self.wfile.write(data)
 
             def do_POST(self):
+                te = self.headers.get("transfer-encoding", "")
+                if te and te.lower() != "identity":
+                    return self._reply(411, b'{"error": "chunked transfer-encoding not supported, send a content-length"}')
                 try:
-                    n = int(self.headers.get("content-length", 0))
+                    n = int(self.headers["content-length"])
                     if n < 0:
                         raise ValueError
-                except ValueError:
+                except (TypeError, ValueError):  # missing, negative or non-numeric
                     return self._reply(400, b'{"error": "bad content-length"}')
                 if n > MAX_REQUEST_BYTES:
                     return self._reply(413, b'{"error": "request body too large"}')
-                raw = self.rfile.read(n) or b"{}"
+                try:
+                    raw = self.rfile.read(n) or b"{}"
+                except (socket.timeout, OSError):  # client stalled or went away mid-body
+                    self.close_connection = True
+                    return
                 try:
                     body = json.loads(raw)
                 except Exception:
                     body = {}
-                with outer._lock:
-                    outer.requests.append(body)
-                    outer.total += 1
                 if outer.mode == "forward":
                     path = _safe_path(self.path)
-                    if path is None:
-                        data, code = b'{"error": "capture server refused this request path"}', 400
-                    else:
-                        req = urllib.request.Request(
-                            outer.upstream + path,
-                            data=raw,
-                            headers={
-                                "content-type": "application/json",
-                                "authorization": self.headers.get("authorization", ""),
-                            },
-                        )
-                        try:
-                            with _OPENER.open(req, timeout=120) as r:
-                                data, code = r.read(MAX_RESPONSE_BYTES + 1), r.status
-                                if len(data) > MAX_RESPONSE_BYTES:
-                                    data, code = b'{"error": "upstream response too large"}', 502
-                        except urllib.error.HTTPError as e:
-                            if 300 <= e.code < 400:
-                                data, code = b'{"error": "upstream redirect refused"}', 502
-                            else:
-                                data, code = e.read(MAX_RESPONSE_BYTES + 1), e.code
-                                if len(data) > MAX_RESPONSE_BYTES:
-                                    data, code = b'{"error": "upstream response too large"}', 502
-                        except Exception as e:  # timeout, DNS, TLS, connection reset
-                            msg = json.dumps({"error": f"upstream unreachable: {type(e).__name__}"})
-                            data, code = msg.encode(), 502
+                    if path is None:  # refuse before recording anything
+                        return self._reply(400, b'{"error": "capture server refused this request path"}')
+                    with outer._lock:
+                        outer.requests.append(body)
+                        outer.total += 1
+                    req = urllib.request.Request(
+                        outer.upstream + path,
+                        data=raw,
+                        headers={
+                            "content-type": "application/json",
+                            "authorization": self.headers.get("authorization", ""),
+                        },
+                    )
+                    try:
+                        with _OPENER.open(req, timeout=120) as r:
+                            data, code = r.read(MAX_RESPONSE_BYTES + 1), r.status
+                            if len(data) > MAX_RESPONSE_BYTES:
+                                data, code = b'{"error": "upstream response too large"}', 502
+                    except urllib.error.HTTPError as e:
+                        if 300 <= e.code < 400:
+                            data, code = b'{"error": "upstream redirect refused"}', 502
+                        else:
+                            data, code = e.read(MAX_RESPONSE_BYTES + 1), e.code
+                            if len(data) > MAX_RESPONSE_BYTES:
+                                data, code = b'{"error": "upstream response too large"}', 502
+                    except Exception as e:  # timeout, DNS, TLS, connection reset
+                        msg = json.dumps({"error": f"upstream unreachable: {type(e).__name__}"})
+                        data, code = msg.encode(), 502
                     self.send_response(code)
                 else:
+                    with outer._lock:
+                        outer.requests.append(body)
+                        outer.total += 1
                     out = {
                         "id": "mk", "object": "chat.completion", "created": 0,
                         "model": body.get("model", "stub"),

@@ -193,3 +193,67 @@ def test_oversized_upstream_response_is_502(servers, monkeypatch):
     cap = CaptureServer("forward", up.url).start(); servers.append(cap)
     code, body = _post(cap)
     assert code == 502 and b"too large" in body
+
+
+def test_semicolon_and_bad_percent_encoding_refused():
+    assert _safe_path("/v1/x;y") is None
+    assert _safe_path("/v1/..;/x") is None
+    assert _safe_path("/v1/%c0%ae/x") is None  # overlong encoding is not valid UTF-8
+
+
+def test_refused_path_is_not_recorded(servers):
+    up = _Upstream(); servers.append(up)
+    cap = CaptureServer("forward", up.url).start(); servers.append(cap)
+    code, _ = _post(cap, "/v1/../x")
+    assert code == 400
+    assert up.seen == []
+    assert cap.requests == []
+    assert cap.total == 0
+
+
+def test_userinfo_and_link_local_upstreams_refused():
+    import pytest as _pytest
+    for url in ("https://user:pw@api.example.com/v1", "https://user@api.example.com/v1",
+                "https://169.254.169.254/latest/meta-data", "https://[fe80::1]/v1"):
+        with _pytest.raises(ValueError):
+            CaptureServer("forward", url)
+    CaptureServer("forward", "https://api.example.com/v1")  # still fine
+
+
+def _raw_request(cap, headers):
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", cap.port, timeout=10)
+    c.putrequest("POST", "/v1/chat/completions")
+    for k, v in headers:
+        c.putheader(k, v)
+    c.endheaders()
+    return c
+
+
+def test_chunked_transfer_gets_411(servers):
+    cap = CaptureServer("stub").start(); servers.append(cap)
+    c = _raw_request(cap, [("transfer-encoding", "chunked")])
+    assert c.getresponse().status == 411
+    c.close()
+    assert cap.total == 0
+
+
+def test_missing_content_length_is_400(servers):
+    cap = CaptureServer("stub").start(); servers.append(cap)
+    c = _raw_request(cap, [])
+    assert c.getresponse().status == 400
+    c.close()
+    assert cap.total == 0
+
+
+def test_stalled_body_read_is_dropped(servers, monkeypatch):
+    import http.client
+    from agentamnesia import capture
+    monkeypatch.setattr(capture, "READ_TIMEOUT", 0.5)
+    cap = CaptureServer("stub").start(); servers.append(cap)
+    c = _raw_request(cap, [("content-length", "10")])  # promises a body, never sends it
+    with __import__("pytest").raises(Exception):
+        c.getresponse().read()
+    c.close()
+    code, _ = _post(cap)  # the server still answers the next request
+    assert code == 200
