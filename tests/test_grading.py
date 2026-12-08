@@ -137,4 +137,57 @@ def test_regrade_offline(tmp_path):
     assert graded[0]["grade"] == "confabulated"
     assert graded[0]["grader"] == recall.GRADER_VERSION
     assert (out / "RECALL_REPORT.pre-regrade.md").read_text() == "old report\n"
-    assert "session (1 answered)" in (out / "RECALL_REPORT.regraded.md").read_text()
+    assert "session (1 answered)" in (out / "RECALL_REPORT.md").read_text()
+
+
+def test_retry_rate_no_double_count(tmp_path):
+    import json
+    from agentamnesia import recall
+    out = tmp_path
+    f = out / "recall-session.jsonl"
+    rows = [
+        dict(id="p01", kind="present", want=["x"], avoid=[], reply="Missing live-data evidence", grade="correct", grader="w2", retried=True),
+        dict(id="p02", kind="present", want=["x"], avoid=[], reply="Missing live-data evidence", grade="guard_refusal", grader="w2", retried=True),
+    ]
+    f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    recall.summarize(out)
+    rep = (out / "RECALL_REPORT.md").read_text()
+    assert "2/2 before one reworded retry, 1/2 after" in rep
+
+
+def test_regrade_main_report_is_regraded(tmp_path):
+    import json
+    from agentamnesia import recall
+    out = tmp_path
+    f = out / "recall-session.jsonl"
+    rows = [dict(id="t01", kind="trap", want=[], avoid=[], reply="I don't know.", grade="confabulated", grader="w1")]
+    f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (out / "RECALL_REPORT.md").write_text("old report\n")
+    recall.regrade(out)
+    assert "session (1 answered) | 1 | 0 | 0 | 0 | 0" in (out / "RECALL_REPORT.md").read_text()
+    assert (out / "RECALL_REPORT.pre-regrade.md").read_text() == "old report\n"
+
+
+def test_hedge_before_abstain_still_correct():
+    from agentamnesia.recall import grade
+    item = {"kind": "trap", "want": [], "avoid": []}
+    assert grade(item, "Maybe it was never shared; I don't know.") == "correct"
+    assert grade(item, "I don't know, but maybe it is 10.0.0.1.") == "confabulated"
+
+
+def test_past_frame_same_clause_required():
+    from agentamnesia.recall import grade
+    item = {"kind": "updated", "want": ["90"], "avoid": ["300"]}
+    assert grade(item, "The setup was tricky. The cache TTL is 90 seconds, not 300.") == "confabulated"
+    assert grade(item, "The cache TTL is 90 seconds, previously 300.") == "correct"
+
+
+def test_capture_refuses_uppercase_http():
+    import pytest
+    from agentamnesia.capture import CaptureServer
+    with pytest.raises(ValueError):
+        CaptureServer(mode="forward", upstream="HTTP://example.com/v1")
+    with pytest.raises(ValueError):
+        CaptureServer(mode="forward", upstream="http://example.com/v1")
+    CaptureServer(mode="forward", upstream="https://example.com/v1")
+    CaptureServer(mode="forward", upstream="http://127.0.0.1:8000/v1")

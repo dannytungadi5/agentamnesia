@@ -19,7 +19,7 @@ class CaptureServer:
         self.upstream = (upstream or "").rstrip("/")
         if mode == "forward":
             host = urllib.parse.urlparse(self.upstream).hostname or ""
-            if self.upstream.startswith("http://") and host not in ("127.0.0.1", "localhost", "::1"):
+            if self.upstream.lower().startswith("http://") and host not in ("127.0.0.1", "localhost", "::1"):
                 raise ValueError(f"refusing plain-http upstream {self.upstream!r}: "
                                  "API keys would be sent in cleartext")
         self.reply = reply

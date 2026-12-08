@@ -1,4 +1,4 @@
-# Building blocks tested (OpenMinion 0.1.24)
+# Building blocks tested (OpenMinion 0.1.24, re-verified on 0.1.25)
 
 | Block | Result | Probe |
 |---|---|---|
@@ -52,6 +52,6 @@ Deterministic audit re-run against the released `openminion==0.1.25` (now pinned
 | P9 memctl standard home | FAIL | **PASS (fix shipped in 0.1.25)** |
 | P10 memory scopes | INFO | INFO (unchanged) |
 
-Unit tests: 9 passing on 0.1.25 (includes the new grader word-boundary cases).
+Unit tests: 21 passing on 0.1.25 (includes the grader w2 boundary, abstain-window and past-framing cases).
 
 Live-model recall on 0.1.25: gemini-3.5-flash-lite (AI Studio OpenAI-compatible endpoint) had BOTH setup turns refused by the SDK task-conditions guard ("I could not safely update the task conditions") - the same behavior as the earlier Gemini attempt on 0.1.24 - so there are no valid Gemini recall rows and we make no Gemini claims. deepseek-v4-flash / glm-5.3-flash / kimi-k3 recall numbers above are from 0.1.24 and were not re-run in this pass.

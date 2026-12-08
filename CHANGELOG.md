@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.3 (2026-12-08)
+- Report fix: the "before retry" refusal-rate line no longer double-counts rows that were retried and still refused (it could print impossible fractions like 3/2).
+- `recall --regrade` now makes RECALL_REPORT.md the regraded report; the previous report is kept as RECALL_REPORT.pre-regrade.md. The committed 0.1.24 evidence was re-graded and committed as produced by the tool (jsonl rows carry `grader: w2`; deepseek guard refusals are now 7/30 session, 6/30 thread).
+- Grader: a hedge only flips a trap abstention when it follows the abstention ("maybe X, I don't know" stays an abstention); past framing must share the clause with the old value ("the setup was tricky. ... 300" no longer rescues it).
+- Retry rows keep the original refusal reply (`prev_reply`) and respect AGENTAMNESIA_PREFIX.
+- Capture server refuses plain-http upstreams case-insensitively; stale committed state files untracked (they held only /tmp paths).
+- Docs aligned: README guard numbers post-regrade, docs headers note the 0.1.25 pin, unit-test count updated. 21 unit tests passing.
+
+
 ## v1.2 (2026-12-08)
 - Recall harness now performs the guard-refusal retry itself: each guard-refused question is re-asked once with a reworded prompt, the retried row is marked `retried: true`, and a resumed run re-asks guard-refused rows that were never retried. Previously the "before/after retry" numbers came from a manual re-ask with a prompt prefix; the report now only prints a before/after line when retried rows exist.
 - Grader w2 (every row records its grader version; a report mixing versions prints a warning; `recall --regrade` re-grades recorded replies offline, no model calls, and keeps the old report as RECALL_REPORT.pre-regrade.md):

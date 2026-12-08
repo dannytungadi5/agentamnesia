@@ -1,6 +1,6 @@
 # SDK workflow
 
-How AgentAmnesia uses the OpenMinion SDK (0.1.24, Python 3.11).
+How AgentAmnesia uses the OpenMinion SDK (0.1.24, pinned to 0.1.25, Python 3.11).
 
 1. `Agent(name=..., instructions=..., session_id=...)` as a context manager, one per process.
 2. `agent.run(text, thread_id=None, timeout_seconds=...)` returns a result with `.text` and `.thread_id`.

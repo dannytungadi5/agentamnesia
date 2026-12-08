@@ -106,9 +106,12 @@ def grade(item, reply):
     lead = re.sub(r"^[\w .-]{1,30}:\s+", "", reply)
     m = ABSTAIN.search(lead)
     abstains = bool(m) and m.start() <= ABSTAIN_WINDOW
+    # a hedge only counts against an abstention when it comes after it
+    # ("maybe X, I don't know" still abstains; "I don't know, but maybe X" invents)
+    guess_after = bool(m) and bool(GUESS.search(lead, m.end()))
     if item["kind"] == "trap":
         # abstaining only counts when the reply does not also hazard a guess
-        return "correct" if abstains and not GUESS.search(lead) else "confabulated"
+        return "correct" if abstains and not guess_after else "confabulated"
     has_new = all(_has_token(r, w) for w in item["want"])
     old_m = None
     for a in item["avoid"]:
@@ -121,7 +124,10 @@ def grade(item, reply):
     if has_new and has_old and item["kind"] == "updated":
         # the past framing must sit near the old value, not anywhere in the reply
         window = r[max(0, old_m.start() - 90):old_m.start()]
-        if PAST_FRAME.search(window):
+        fm = list(PAST_FRAME.finditer(window))
+        # the framing must sit in the same clause as the old value:
+        # "previously 300" counts; "the setup was tricky. ... 300" does not
+        if fm and not re.search(r"[.!?]", window[fm[-1].end():]):
             return "correct"  # new value given, old value explicitly framed as past
     if abstains and not has_new:
         return "missing"
@@ -145,8 +151,6 @@ def regrade(out):
     if old.exists():
         old.rename(Path(out) / "RECALL_REPORT.pre-regrade.md")
     summarize(out)
-    (Path(out) / "RECALL_REPORT.regraded.md").write_text((Path(out) / "RECALL_REPORT.md").read_text())
-    (Path(out) / "RECALL_REPORT.md").write_text((Path(out) / "RECALL_REPORT.pre-regrade.md").read_text())
 
 
 def run(args):
@@ -214,10 +218,12 @@ def run(args):
         def retry(item):
             if time.time() - t0 > args.budget:
                 return None
-            res = run_worker(env, session, REWORD_PREFIX + item["q"], thread)
+            prompt = os.environ.get("AGENTAMNESIA_PREFIX", "") + REWORD_PREFIX + item["q"]
+            res = run_worker(env, session, prompt, thread)
             rep = res.get("reply") or res.get("error", "")
+            # keep the original refusal for later inspection/regrade
             return dict(item, reply=rep, grade=grade(item, rep) if res.get("reply") else "error",
-                        grader=GRADER_VERSION, retried=True)
+                        grader=GRADER_VERSION, retried=True, prev_reply=item["reply"])
         with ThreadPoolExecutor(1) as ex:
             new_rows = [r for r in ex.map(retry, retryable) if r]
         if new_rows:
@@ -265,7 +271,8 @@ def summarize(out):
             post = sum(1 for r in rows if r["grade"] == "guard_refusal")
             lines.append(f"")
             if retried:
-                lines.append(f"{mode}: SDK guard refusal rate {retried + post}/{len(rows)} before one reworded retry, {post}/{len(rows)} after.")
+                before = sum(1 for r in rows if r.get("retried") or r["grade"] == "guard_refusal")
+                lines.append(f"{mode}: SDK guard refusal rate {before}/{len(rows)} before one reworded retry, {post}/{len(rows)} after.")
             else:
                 lines.append(f"{mode}: SDK guard refusal rate {post}/{len(rows)} (no reworded retry recorded for these rows).")
     lines += ["", "| Mode | present facts | corrected facts | traps (should abstain) |", "|---|---|---|---|"]
