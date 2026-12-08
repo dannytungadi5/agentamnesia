@@ -286,6 +286,10 @@ def _flag_unusable(r, srv):
     return r
 
 
+class PreflightFailed(RuntimeError):
+    """The environment cannot run the probes (no probe was run). Not a probe result."""
+
+
 def preflight():
     """Before any probe: can a worker-style process reach a local stub with httpx?
 
@@ -313,7 +317,7 @@ def run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy", log
     """Run every probe in a fresh home each. mode=forward records a real model run."""
     problem = preflight()
     if problem:
-        raise SystemExit("preflight failed, no probe was run: " + problem +
+        raise PreflightFailed("preflight failed, no probe was run: " + problem +
                          "\nCheck proxy settings (NO_PROXY must not contain '[::1]' with httpx 0.29; use '::1') "
                          "and that httpx is installed.")
     out = []

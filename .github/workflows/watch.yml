@@ -41,7 +41,7 @@ jobs:
           echo "exit=$code" >> "$GITHUB_OUTPUT"
           exit 0
       - name: commit regression log
-        if: steps.watch.outputs.exit != '3'
+        if: steps.watch.outputs.exit != '3' && steps.watch.outputs.exit != '4' && steps.watch.outputs.exit != '5' && steps.watch.outputs.exit != ''
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -63,16 +63,20 @@ jobs:
           case "$CODE" in
             1) title="watch: probe status changed"; why="a stub probe differs from the baseline or the expected table" ;;
             2) title="New openminion version on PyPI"; why="PyPI has a newer openminion than the pinned version" ;;
-            *) title="watch: no usable baseline"; why="out/audit.json is missing or empty, or the run could not complete" ;;
+            3) title="watch: no usable baseline"; why="out/audit.json is missing, empty or unreadable" ;;
+            4) title="watch: preflight failed, no probe ran"; why="the runner could not make a local httpx call to the capture server, so no probe was run" ;;
+            *) title="watch: run did not complete"; why="watch exited with an unexpected code or error before it could compare probes" ;;
           esac
           gh label create watch --color BFD4F2 --description "agentamnesia watch" 2>/dev/null || true
-          open_count=$(gh issue list --state open --label watch --json number --jq 'length')
-          echo "open watch issues: $open_count"
+          # dedupe per kind: one open issue per exit code (same title), so a new SDK
+          # issue does not hide a later probe change, and the reverse
+          open_count=$(gh issue list --state open --label watch --json title | jq --arg t "$title" 'map(select(.title == $t)) | length')
+          echo "open watch issues titled '$title': $open_count"
           if [ "$open_count" -gt 0 ]; then exit 0; fi
           gh issue create --label watch --title "$title" \
             --body "agentamnesia watch exit code $CODE: $why. See REGRESSION_LOG.md and the workflow run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Re-run the recall suite before claiming compatibility with a new version."
       - name: fail the job on regressions or a missing baseline
-        if: steps.watch.outputs.exit == '1' || steps.watch.outputs.exit == '3' || steps.watch.outputs.exit == ''
+        if: steps.watch.outputs.exit != '0' && steps.watch.outputs.exit != '2'
         run: |
           echo "watch exit code: ${{ steps.watch.outputs.exit }}"
           exit 1

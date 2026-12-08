@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.7 (2026-12-08)
+- Exit-code contract. New `agentamnesia/exitcodes.py`. `audit`: 0 ok, 1 differs from the expected table, 4 preflight failed, 5 a probe errored, 6 bad usage (before, every failure was exit 1). `watch`: 0 ok, 1 probe changed, 2 newer SDK, 3 no baseline, 4 preflight failed, 5 watch could not complete. A failed preflight is now a `PreflightFailed` error, so `watch` no longer reports "probe status changed" when no probe ran, and an unexpected exception in `watch` is exit 5 instead of a traceback with exit 1. When a status change and a newer SDK apply together, exit 1 wins (now stated in the `watch` docstring and the README).
+- `watch.yml` opens at most one issue per kind (same title per exit code) instead of skipping when any `watch` issue is open, so a new-SDK issue no longer hides a later probe change. Exit 4 and 5 get their own issue titles, do not commit a log row, and fail the job; exit 2 still only opens an issue.
+- 7 new tests in `tests/test_exit_codes.py` (audit exit 1/4/5/6, watch preflight failure writes nothing, watch unexpected error, exit-code priority). 48 unit tests passing.
+
 ## v1.4.6 (2026-12-08)
 - Capture server (forward mode): it no longer follows redirects, so the `Authorization` header can only go to the configured upstream (a redirect now returns 502). Request paths that could change the target host (`@`, `//`, `://`, backslash) are refused with 400. Timeouts, DNS and connection errors return 502 instead of dropping the connection. 9 new tests in `tests/test_capture.py` (local upstream servers, including a redirect to a second server that must receive nothing).
 - `audit.yml` now installs with `pip install --require-hashes`. The v1.4.4 entry said both workflows did; only `watch.yml` did until this release.

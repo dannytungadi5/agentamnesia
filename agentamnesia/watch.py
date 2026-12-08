@@ -10,6 +10,11 @@ non-zero when something changed that a human should look at:
           (real regression or fix), or a probe errored
   exit 2: probes match, but PyPI has a newer openminion than the installed one
   exit 3: there is no usable baseline (out/audit.json missing or empty)
+  exit 4: preflight failed, the environment cannot run the probes (none ran)
+  exit 5: watch could not complete (unexpected error)
+
+When both a probe change and a newer SDK apply, exit 1 wins: a status change is
+reported first, the SDK version is still printed and logged.
 
 Known findings (e.g. P1/P2/P4/P5 FAIL) are in the baseline, so they do not
 count as regressions. Re-run `agentamnesia audit` and commit out/audit.json
@@ -25,6 +30,8 @@ import urllib.request
 from pathlib import Path
 
 from . import expected, probes, report
+from .exitcodes import (EXIT_DEVIATION, EXIT_NEW_SDK, EXIT_NO_BASELINE, EXIT_OK,
+                        EXIT_PREFLIGHT, EXIT_PROBE_ERROR)
 
 PYPI_URL = "https://pypi.org/pypi/openminion/json"
 PACKAGE = "openminion"
@@ -77,14 +84,18 @@ def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
     latest = latest_version()
     if installed is None:
         print("openminion is not installed in this environment: nothing to probe "
-              "(pip install -r requirements.txt)")
-        return 3
-    res = probes.run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy")
+              "(pip install --require-hashes -r requirements.txt)")
+        return EXIT_NO_BASELINE
+    try:
+        res = probes.run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy")
+    except probes.PreflightFailed as e:
+        print("watch: " + str(e), file=sys.stderr)
+        return EXIT_PREFLIGHT
     baseline = load_baseline(out_dir)
     if simulate:
         if simulate not in {r["id"] for r in res}:
             print("--simulate-change: unknown probe id {}".format(simulate))
-            return 3
+            return EXIT_NO_BASELINE
         for r in res:
             if r["id"] == simulate:
                 r["status"] = "PASS" if r["status"] != "PASS" else "FAIL"
@@ -138,11 +149,20 @@ def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
     return exit_code(baseline, changes, installed, latest)
 
 
+def run_safe(**kw):
+    """run() that turns an unexpected exception into exit 5 instead of a bare traceback exit 1."""
+    try:
+        return run(**kw)
+    except Exception as e:
+        print("watch: could not complete: {}: {}".format(type(e).__name__, e), file=sys.stderr)
+        return EXIT_PROBE_ERROR
+
+
 def exit_code(baseline, changes, installed, latest):
     if not baseline:
-        return 3
+        return EXIT_NO_BASELINE
     if changes:
-        return 1
+        return EXIT_DEVIATION
     if latest and installed and _semver_key(latest) > _semver_key(installed):
-        return 2
-    return 0
+        return EXIT_NEW_SDK
+    return EXIT_OK
