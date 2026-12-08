@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.4.2 (2026-12-08)
+- Reproducible across machines. A run on a machine with proxy variables set and `NO_PROXY` containing `[::1]` reported P3 and P7 as FAIL with 0 model requests. Cause: httpx 0.29 raises `InvalidURL: Invalid port ':1]'` on a bracketed IPv6 entry, so every SDK model call in the worker died before reaching the local capture server. It is an environment problem, not an SDK result.
+  - The worker no longer inherits proxy variables (it only talks to the local stub) and gets `NO_PROXY=127.0.0.1,localhost,::1`. In a normal environment the results are unchanged; with the proxy and bracket variables set the audit now matches the baseline (6 PASS, 4 FAIL, 1 INFO).
+  - Worker stderr is no longer discarded. A probe whose worker crashed, or whose SDK sent 0 requests to the stub, is reported as ERROR with the reason, not FAIL.
+  - Before any probe runs, a preflight makes one httpx call to the stub from a worker-style process; if it fails the audit stops with a clear message and a non-zero exit.
+  - `audit.json` and the report now record the environment (Python, httpx and openminion versions, whether proxy variables are set; never their values).
+  - README note: with httpx 0.29 write `::1`, not `[::1]`, in `NO_PROXY`.
+- CI: the open-issue step of the watch workflow counted issues with a filter that never came back empty, so no issue was ever opened. It now uses `gh issue list --json number --jq length`. Checked by a manual forced-failure run (red, issue opened, then closed).
+
 ## v1.4.1 (2026-12-08)
 - Watch CI repaired. The weekly `watch` workflow had never run; reading it showed it would have reported success whatever the probes did.
   - `pyproject.toml` pinned `openminion==0.1.24` while `requirements.txt` and the docs say 0.1.25; now 0.1.25 everywhere.

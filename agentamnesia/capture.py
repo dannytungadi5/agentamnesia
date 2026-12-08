@@ -24,6 +24,7 @@ class CaptureServer:
                                  "API keys would be sent in cleartext")
         self.reply = reply
         self.requests: list[dict] = []
+        self.total = 0  # every request ever received; clear() does not reset it
         self._lock = threading.Lock()
         outer = self
 
@@ -40,6 +41,7 @@ class CaptureServer:
                     body = {}
                 with outer._lock:
                     outer.requests.append(body)
+                    outer.total += 1
                 if outer.mode == "forward":
                     path = self.path
                     if path.startswith("/v1"):

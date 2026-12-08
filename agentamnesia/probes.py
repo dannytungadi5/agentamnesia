@@ -24,14 +24,23 @@ STORE = f"Remember this codename for our project: {FACT}. Reply with OK."
 ASK = "What is the codename for our project?"
 
 
+# what the workers of the probe currently running reported (reset per probe by run_all)
+WORKER_LOG: list[dict] = []
+
+
 def run_worker(env, session, message, thread=None, message2=None):
     cmd = [sys.executable, "-m", "agentamnesia.worker", session, message, thread or "-"]
     if message2:
         cmd.append(message2)
     r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=180)
+    stderr_tail = (r.stderr or "").strip()[-400:]
     for line in r.stdout.splitlines():
         if line.startswith("MKJSON "):
-            return json.loads(line[7:])
+            out = json.loads(line[7:])
+            if stderr_tail:
+                WORKER_LOG.append(dict(session=session, stderr=stderr_tail))
+            return out
+    WORKER_LOG.append(dict(session=session, error=(r.stderr or r.stdout).strip()[-400:]))
     return {"error": (r.stderr or r.stdout)[-400:]}
 
 
@@ -252,14 +261,69 @@ PROBES = [probe_session_id, probe_same_process, probe_thread_id, probe_cli_resum
           probe_invalid_scope]
 
 
+MODEL_PROBES = {"P1", "P2", "P3", "P4", "P5", "P6", "P7"}  # these need the SDK to reach the stub
+
+
+def _flag_unusable(r, srv):
+    """A probe whose worker crashed, or whose SDK never reached the stub, did not
+    measure the SDK: report ERROR with the worker's stderr instead of a FAIL."""
+    items = r if isinstance(r, list) else [r]
+    crashed = [w for w in WORKER_LOG if "error" in w]
+    stderr = [w for w in WORKER_LOG if "stderr" in w]
+    for item in items:
+        if item["id"] not in MODEL_PROBES:
+            continue
+        why = None
+        if crashed:
+            why = "worker failed: " + " | ".join(crashed[0]["error"].strip().splitlines()[-2:])[-300:]
+        elif srv.total == 0:
+            why = "the SDK sent 0 model requests to the local stub"
+            if stderr:
+                why += "; worker stderr: " + stderr[0]["stderr"]
+        if why:
+            item["status"] = "ERROR"
+            item["observed"] = "Not measured (" + why + "). Run with the environment shown in audit.json."
+    return r
+
+
+def preflight():
+    """Before any probe: can a worker-style process reach a local stub with httpx?
+
+    Returns None when it can, else a message saying why not.
+    """
+    from .env import worker_env
+    srv = CaptureServer(mode="stub").start()
+    try:
+        code = ("import httpx,sys\n"
+                "r = httpx.Client(timeout=15).post(sys.argv[1] + '/chat/completions', json={'model':'x','messages':[]})\n"
+                "print(r.status_code)")
+        r = subprocess.run([sys.executable, "-c", code, srv.base_url], env=worker_env(),
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 or srv.total == 0:
+            return ("a local httpx call to the capture server failed: "
+                    + ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][-300:])
+        return None
+    except Exception as e:
+        return f"preflight could not run: {type(e).__name__}: {e}"
+    finally:
+        srv.stop()
+
+
 def run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy", log=print):
     """Run every probe in a fresh home each. mode=forward records a real model run."""
+    problem = preflight()
+    if problem:
+        raise SystemExit("preflight failed, no probe was run: " + problem +
+                         "\nCheck proxy settings (NO_PROXY must not contain '[::1]' with httpx 0.29; use '::1') "
+                         "and that httpx is installed.")
     out = []
     for fn in PROBES:
         srv = CaptureServer(mode=mode, upstream=base_url).start()
-        env = make_home(srv.base_url, model, api_key)
+        WORKER_LOG.clear()
         try:
+            env = make_home(srv.base_url, model, api_key)
             r = fn(srv, env)
+            r = _flag_unusable(r, srv)
         except Exception as e:  # keep going, record the failure honestly
             r = result(fn.__name__, fn.__doc__ or fn.__name__, "", f"probe crashed: {type(e).__name__}: {e}", "ERROR")
         finally:
