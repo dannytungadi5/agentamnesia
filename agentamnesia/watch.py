@@ -31,7 +31,7 @@ from pathlib import Path
 
 from . import expected, probes, report
 from .exitcodes import (EXIT_DEVIATION, EXIT_NEW_SDK, EXIT_NO_BASELINE, EXIT_OK,
-                        EXIT_PREFLIGHT, EXIT_PROBE_ERROR)
+                        EXIT_PREFLIGHT, EXIT_PROBE_ERROR, EXIT_USAGE)
 
 PYPI_URL = "https://pypi.org/pypi/openminion/json"
 PACKAGE = "openminion"
@@ -84,8 +84,8 @@ def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
     latest = latest_version()
     if installed is None:
         print("openminion is not installed in this environment: nothing to probe "
-              "(pip install --require-hashes -r requirements.txt)")
-        return EXIT_NO_BASELINE
+              "(pip install --require-hashes -r requirements.txt)", file=sys.stderr)
+        return EXIT_PREFLIGHT
     try:
         res = probes.run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy")
     except probes.PreflightFailed as e:
@@ -94,8 +94,9 @@ def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
     baseline = load_baseline(out_dir)
     if simulate:
         if simulate not in {r["id"] for r in res}:
-            print("--simulate-change: unknown probe id {}".format(simulate))
-            return EXIT_NO_BASELINE
+            print("--simulate-change: unknown probe id {} (known: {})".format(
+                simulate, ", ".join(sorted(r["id"] for r in res))), file=sys.stderr)
+            return EXIT_USAGE
         for r in res:
             if r["id"] == simulate:
                 r["status"] = "PASS" if r["status"] != "PASS" else "FAIL"

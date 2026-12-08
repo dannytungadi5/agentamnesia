@@ -12,20 +12,36 @@ concurrency:
   group: watch
   cancel-in-progress: false
 permissions:
-  contents: write   # commit REGRESSION_LOG.md updates
-  issues: write     # open an issue when a new OpenMinion version appears
+  contents: read
 jobs:
-  watch:
+  test:
+    # read-only: runs the unit tests, has no token that can write
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: "3.11"
       - run: pip install --require-hashes -r requirements.txt
       - run: pip install --no-deps -e .
       - name: unit tests
         run: pytest -q
+  watch:
+    # the only job that can write: it commits the two log files and opens issues
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # commit REGRESSION_LOG.md updates
+      issues: write     # open an issue when watch needs attention
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.11"
+      - run: pip install --require-hashes -r requirements.txt
+      - run: pip install --no-deps -e .
       - name: watch (stub probes + PyPI version check)
         id: watch
         env:
@@ -33,15 +49,15 @@ jobs:
         run: |
           set +e
           if [ -n "$SIMULATE" ]; then
-            python -m agentamnesia.cli watch --simulate-change "$SIMULATE"
+            python -m agentamnesia.cli watch --simulate-change "$SIMULATE" 2>&1 | tee watch-output.txt
           else
-            python -m agentamnesia.cli watch
+            python -m agentamnesia.cli watch 2>&1 | tee watch-output.txt
           fi
-          code=$?
+          code=${PIPESTATUS[0]}
           echo "exit=$code" >> "$GITHUB_OUTPUT"
           exit 0
       - name: commit regression log
-        if: steps.watch.outputs.exit != '3' && steps.watch.outputs.exit != '4' && steps.watch.outputs.exit != '5' && steps.watch.outputs.exit != ''
+        if: steps.watch.outputs.exit != '3' && steps.watch.outputs.exit != '4' && steps.watch.outputs.exit != '5' && steps.watch.outputs.exit != '6' && steps.watch.outputs.exit != ''
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -50,10 +66,12 @@ jobs:
           extra=$(git diff --cached --name-only | grep -vxE 'REGRESSION_LOG.md|out/watch-last.json' || true)
           if [ -n "$extra" ]; then echo "unexpected staged files: $extra"; exit 1; fi
           git diff --cached --quiet || git commit -m "watch: regression log update"
+          pushed=0
           for i in 1 2 3; do
-            git push && break
+            if git push; then pushed=1; break; fi
             git pull --rebase origin "$GITHUB_REF_NAME" || exit 1
           done
+          if [ "$pushed" != 1 ]; then echo "push failed after 3 tries, the regression log update was not saved"; exit 1; fi
       - name: open issue when watch needs attention
         if: steps.watch.outputs.exit != '0'
         env:
@@ -64,7 +82,11 @@ jobs:
             1) title="watch: probe status changed"; why="a stub probe differs from the baseline or the expected table (probes P5, P6 and P10 read SDK internals such as the memory_records table, so a renamed internal can show up as a changed probe without a behavior change)" ;;
             2) title="New openminion version on PyPI"; why="PyPI has a newer openminion than the pinned version" ;;
             3) title="watch: no usable baseline"; why="out/audit.json is missing, empty or unreadable" ;;
-            4) title="watch: preflight failed, no probe ran"; why="the runner could not make a local httpx call to the capture server, so no probe was run" ;;
+            4) if grep -q "openminion is not installed" watch-output.txt; then
+                 title="watch: openminion not installed, no probe ran"; why="the SDK is not installed in the runner, so no probe was run (check the pip install steps)"
+               else
+                 title="watch: preflight failed, no probe ran"; why="the runner could not make a local httpx call to the capture server, so no probe was run"
+               fi ;;
             *) title="watch: run did not complete"; why="watch exited with an unexpected code or error before it could compare probes" ;;
           esac
           gh label create watch --color BFD4F2 --description "agentamnesia watch" 2>/dev/null || true

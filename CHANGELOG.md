@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.4.13 (2026-12-08)
+Workflows and exit codes.
+- `watch` exit codes: an unknown `--simulate-change` id now exits 6 (usage) instead of 3; "openminion not installed" now exits 4 (preflight) instead of 3. Exit 3 now only means "no usable baseline". The workflow opens a separate issue titled "watch: openminion not installed, no probe ran" for the not-installed case, and exit 6 only fails the job (no issue, no log commit).
+- `watch.yml`: the log commit step now fails the job if `git push` still fails after 3 tries (before, it ended silently after the loop).
+- `watch.yml`: split into a read-only `test` job (`contents: read`) and a `watch` job that needs it and holds the write permissions (log commit and issues).
+- `audit.yml`: runs on push to `main` and on pull requests only, so a push to a PR branch is no longer run twice and tag pushes do not start it.
+- Action comments corrected to the exact releases the pinned SHAs belong to: `# v4.4.0` (checkout 11d5960) and `# v5.6.0` (setup-python a26af69). They said `# v4` and `# v5`.
+- README and `exitcodes.py` exit-code lists updated; tests updated and one added. 82 unit tests passing.
+- Not covered by unit tests: the workflow YAML itself. It is verified by a manual `workflow_dispatch` run.
+
 ## v1.4.12 (2026-12-08)
 Capture server hardening (forward mode). It only listens on 127.0.0.1, so these are defence in depth.
 - Paths: dot segments (`.` and `..`) are refused after percent-decoding (also `%2e`, `%2E` and double-encoded `%252e`), as are NUL and backslash.

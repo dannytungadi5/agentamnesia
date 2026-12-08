@@ -117,3 +117,13 @@ def test_watch_simulate_writes_nothing(monkeypatch, tmp_path):
     code = watch.run(out_dir=str(tmp_path), log_path=str(tmp_path / "L.md"), simulate="P3")
     assert code == exitcodes.EXIT_DEVIATION
     assert not (tmp_path / "L.md").exists() and not (tmp_path / "watch-last.json").exists()
+
+
+def test_watch_unknown_simulate_id_exits_6(monkeypatch, tmp_path, capsys):
+    res = _results()
+    _write_baseline(tmp_path, res)
+    _patch(monkeypatch, res)
+    code = watch.run(out_dir=str(tmp_path), log_path=str(tmp_path / "L.md"), simulate="P999")
+    assert code == exitcodes.EXIT_USAGE
+    assert "unknown probe id P999" in capsys.readouterr().err
+    assert not (tmp_path / "L.md").exists()

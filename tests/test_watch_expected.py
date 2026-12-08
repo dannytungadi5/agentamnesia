@@ -59,8 +59,9 @@ def test_pypi_failure_is_none(monkeypatch):
     assert watch.latest_version() is None
 
 
-def test_sdk_not_installed_exits_3(monkeypatch, capsys):
+def test_sdk_not_installed_exits_4_with_the_phrase_the_workflow_greps(monkeypatch, capsys):
     monkeypatch.setattr(watch, "installed_version", lambda: None)
     monkeypatch.setattr(watch, "latest_version", lambda: "9.9.9")
-    assert watch.run() == 3
-    assert "not installed" in capsys.readouterr().out
+    assert watch.run() == 4
+    # watch.yml picks its own issue title by grepping this exact phrase in the combined output
+    assert "openminion is not installed" in capsys.readouterr().err
