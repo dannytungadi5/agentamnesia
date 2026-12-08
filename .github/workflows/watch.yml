@@ -55,8 +55,9 @@ jobs:
             *) title="watch: no usable baseline"; why="out/audit.json is missing or empty, or the run could not complete" ;;
           esac
           gh label create watch --color BFD4F2 --description "agentamnesia watch" 2>/dev/null || true
-          gh issue list --state open --label watch --json number -q '.[0].number' > /tmp/existing
-          if [ -s /tmp/existing ]; then exit 0; fi
+          open_count=$(gh issue list --state open --label watch --json number --jq 'length')
+          echo "open watch issues: $open_count"
+          if [ "$open_count" -gt 0 ]; then exit 0; fi
           gh issue create --label watch --title "$title" \
             --body "agentamnesia watch exit code $CODE: $why. See REGRESSION_LOG.md and the workflow run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Re-run the recall suite before claiming compatibility with a new version."
       - name: fail the job on regressions or a missing baseline
