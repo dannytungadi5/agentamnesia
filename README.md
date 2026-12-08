@@ -82,7 +82,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 - Fix PR [#953](https://github.com/openminion/openminion/pull/953): raises a dedicated `TurnCancelledError` carrying both ids. New test fails before, passes after. Pending review.
 - Issue [#954](https://github.com/openminion/openminion/issues/954): the Postgres memory store has the same stale re-supersede crash as #950 (raw `sqlalchemy.exc.IntegrityError` on the public path); #951 patched only the SQLite store.
 - Fix PR [#955](https://github.com/openminion/openminion/pull/955): mirrors #951 in `postgres/candidate_supersession.py`. New conformance test fails before, passes after. Pending review.
-- Docs PR [#1041](https://github.com/openminion/openminion/pull/1041): clarifies that `session_id` alone does not resume a thread (the doc gap behind #941), and points to the two working continuity paths. Pending review.
+- Docs PR [#1041](https://github.com/openminion/openminion/pull/1041): clarifies that `session_id` alone does not resume a thread (the doc gap behind #941), and points to the two working continuity paths. Open; CI green, a review comment was answered and the PR stays docs-only.
 
 ## Error handling
 

@@ -1,4 +1,7 @@
-"""cancel_event behavior on Agent.run (0.1.24): pre-set and mid-turn cancel."""
+"""cancel_event behavior on Agent.run: pre-set and mid-turn cancel.
+
+Recorded on OpenMinion 0.1.24; the pinned SDK is 0.1.25 (see the README version-scope note).
+"""
 import json, os, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path

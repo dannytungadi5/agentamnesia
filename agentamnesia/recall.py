@@ -205,8 +205,9 @@ def run(args):
         todo = [q for q in todo if q["kind"] in only.split(",")]
 
     def call(prompt):
-        # the SDK keeps a per-session turn lease; a crashed or guard-refused turn
-        # can leave it held for ~25s, so wait out "active turn" busy errors
+        # the SDK keeps a per-session turn lease; a crashed or timed-out worker can
+        # leave it held until the SDK's 60 s lease TTL expires (a guard-refused turn
+        # releases it right away), so wait out "active turn" busy errors
         res = run_worker(env, session, prompt, thread)
         for _ in range(3):
             err = res.get("error") or ""

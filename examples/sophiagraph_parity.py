@@ -1,6 +1,8 @@
 """Parity probe: builtin SQLite store vs reference-sqlite (sophiagraph 0.0.12)
 external adapter, both behind MemoryService, on OpenMinion 0.1.24.
 
+Recorded on 0.1.24; the pinned SDK is 0.1.25 (see the README version-scope note).
+
 Run: python examples/sophiagraph_parity.py   (no API key, no provider)
 
 Note: the reference-sqlite adapter is library-only in 0.1.24/dev. No runtime

@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.4.15 (2026-12-08)
+Docs, metadata and hygiene.
+- Package version moves from 1.4.9 to the release version in `pyproject.toml` and `agentamnesia/__init__.py` (it had been stale since v1.4.9). A new test keeps both equal to the latest CHANGELOG heading.
+- Correction: the `recall` retry comment said a crashed or guard-refused turn can hold the SDK turn lease for ~25 s. Reproduction on the 0.1.25 SDK shows a guard-refused turn releases the lease right away (about 0.25 s); a crashed or timed-out worker holds it until the SDK's 60 s lease TTL expires. The comment now says that. The retry logic already waited out the busy error and is unchanged.
+- README: PR #1041 status updated (open, CI green; a review comment was answered and the PR stays docs-only).
+- `examples/`: the probe docstrings said "on OpenMinion 0.1.24" with no context. They now say the results were recorded on 0.1.24 while the pinned SDK is 0.1.25 (the README version-scope note already said this).
+- New `PROVENANCE.md` in `out-0.1.25-openrouter/` and `out-0.1.25-kelontongai/`, matching the other report folders.
+
+Code.
+- `watch`: the not-installed check now runs before the PyPI lookup, so exit 4 no longer needs network access. `_semver_key("0.1.26rc1")` compared as (0, 1, 261), ranking a pre-release above its release; a/b/rc suffixes now sort below the plain release.
+- Temp homes: the per-probe SDK homes (`mk-home-*`) were never removed and accumulated in the temp dir (hundreds of MB over repeated runs). Probe homes are removed after each probe, a failed `openminion setup` removes its fresh home, and a fully answered recall run removes its home and its `recall-home.json` pointer. An interrupted run keeps both, so resume still works.
+- Capture server hardening (forward mode; it only listens on 127.0.0.1, so defence in depth):
+  - A refused request path is rejected before the request is recorded (the body was recorded first, so refused requests polluted the evidence list and the total).
+  - Paths containing `;` or invalid percent-encoding (non-UTF-8 sequences such as `%c0%ae`) are refused.
+  - Upstream URLs with userinfo or a link-local address (for example 169.254.169.254) are refused.
+  - A `transfer-encoding` other than identity gets 411; a missing `content-length` now really gets 400 (the v1.4.12 notes said it did, but the code defaulted to 0).
+  - The request body read has a 30 s socket timeout; a client that stalls mid-body no longer parks a handler thread forever.
+- 10 new tests (2 metadata, 2 watch, 6 capture). 97 unit tests passing.
+
 ## v1.4.14 (2026-12-08)
 CLI.
 - `recall --regrade` no longer needs `--mode` (it re-grades every mode file found in `--out`, as it always did; the flag was required only by the parser). A live `recall` without `--mode` now exits 6 with a clear message.

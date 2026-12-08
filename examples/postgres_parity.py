@@ -1,6 +1,8 @@
 """Parity probe: builtin SQLite store vs the SDK's own Postgres memory
 backend, both behind MemoryService, on OpenMinion 0.1.24.
 
+Recorded on 0.1.24; the pinned SDK is 0.1.25 (see the README version-scope note).
+
 Needs a Postgres server and the postgres extra (sqlalchemy + psycopg 3).
 We used the `pgserver` pip package for a throwaway local PostgreSQL 16.
 
