@@ -117,3 +117,79 @@ def test_safe_path_accepts_normal_paths():
 def test_plain_http_remote_upstream_still_refused():
     with pytest.raises(ValueError):
         CaptureServer("forward", "http://example.com/v1")
+
+
+@pytest.mark.parametrize("path", [
+    "/v1/../admin", "/v1/a/../../b", "/v1/./x", "/v1/%2e%2e/admin", "/v1/%2E%2E/admin",
+    "/v1/.%2e/x", "/v1/%252e%252e/x", "/v1/a/%2e/b", "/v1/x%00y", "/v1/%5cevil",
+])
+def test_dot_segments_are_refused(path):
+    assert _safe_path(path) is None
+
+
+def test_dot_segments_refused_end_to_end(servers):
+    up = _Upstream(); servers.append(up)
+    cap = CaptureServer("forward", up.url).start(); servers.append(cap)
+    for p in ("/v1/../x", "/v1/%2e%2e/x", "/v1/%2E%2E/x"):
+        assert _post(cap, p)[0] == 400
+    assert up.seen == []
+
+
+def test_at_sign_is_only_checked_in_the_path_not_the_query():
+    assert _safe_path("/v1/chat/completions?user=a@b.example") == "/chat/completions?user=a@b.example"
+    assert _safe_path("/v1/a@b") is None
+    assert _safe_path("/v1/x?next=/../y") == "/x?next=/../y"  # dots in a query are not path segments
+
+
+@pytest.mark.parametrize("url", ["ftp://example.com/v1", "file:///etc/passwd", "gopher://example.com", "example.com/v1", "https://"])
+def test_non_http_upstreams_refused(url):
+    with pytest.raises(ValueError):
+        CaptureServer("forward", url)
+
+
+def test_https_and_loopback_http_upstreams_accepted():
+    CaptureServer("forward", "https://api.example.com/v1")
+    CaptureServer("forward", "http://127.0.0.1:9/v1")
+    CaptureServer("forward", "http://localhost:9/v1")
+
+
+def _raw_post(cap, content_length, body=b"{}"):
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", cap.port, timeout=10)
+    c.putrequest("POST", "/v1/chat/completions")
+    c.putheader("content-length", content_length)
+    c.endheaders()
+    if body:
+        try:
+            c.send(body)
+        except OSError:
+            pass
+    r = c.getresponse()
+    out = r.status
+    c.close()
+    return out
+
+
+def test_bad_content_length_is_400(servers):
+    cap = CaptureServer("stub").start(); servers.append(cap)
+    assert _raw_post(cap, "abc", b"") == 400
+    assert _raw_post(cap, "-5", b"") == 400
+
+
+def test_oversized_request_body_is_413(servers, monkeypatch):
+    from agentamnesia import capture
+    monkeypatch.setattr(capture, "MAX_REQUEST_BYTES", 10)
+    up = _Upstream(); servers.append(up)
+    cap = CaptureServer("forward", up.url).start(); servers.append(cap)
+    assert _raw_post(cap, "11", b"") == 413
+    assert up.seen == []
+    assert cap.total == 0
+
+
+def test_oversized_upstream_response_is_502(servers, monkeypatch):
+    from agentamnesia import capture
+    monkeypatch.setattr(capture, "MAX_RESPONSE_BYTES", 5)  # upstream replies with 12 bytes
+    up = _Upstream(); servers.append(up)
+    cap = CaptureServer("forward", up.url).start(); servers.append(cap)
+    code, body = _post(cap)
+    assert code == 502 and b"too large" in body

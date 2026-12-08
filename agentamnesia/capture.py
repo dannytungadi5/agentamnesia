@@ -24,13 +24,42 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
+MAX_REQUEST_BYTES = 8 * 1024 * 1024    # bigger request bodies get 413
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # bigger upstream replies get 502
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
 def _safe_path(path: str) -> str | None:
-    """Return the path to append to the upstream, or None if it could change the target host."""
+    """Return the path to append to the upstream, or None if it could change the target host or climb out of it."""
     if path.startswith("/v1"):
         path = path[3:]
-    if not path.startswith("/") or path.startswith("//") or "@" in path or "://" in path or "\\" in path:
+    p, _, _query = path.partition("?")  # "@" and dot segments only matter in the path, not the query
+    if not p.startswith("/") or p.startswith("//") or "@" in p or "://" in p or "\\" in p:
+        return None
+    # percent-decode (repeatedly, so %252e is caught too) before looking at the segments
+    dec = p
+    for _ in range(3):
+        nxt = urllib.parse.unquote(dec)
+        if nxt == dec:
+            break
+        dec = nxt
+    if "\\" in dec or "@" in dec or "\x00" in dec:
+        return None
+    if any(seg in (".", "..") for seg in dec.split("/")):
         return None
     return path
+
+
+def _check_upstream(upstream: str) -> None:
+    u = urllib.parse.urlparse(upstream)
+    host = u.hostname or ""
+    if u.scheme == "https" and host:
+        return
+    if u.scheme == "http" and host in _LOOPBACK:
+        return
+    if u.scheme == "http":
+        raise ValueError(f"refusing plain-http upstream {upstream!r}: API keys would be sent in cleartext")
+    raise ValueError(f"refusing upstream {upstream!r}: only https (or http on loopback) is allowed")
 
 
 class CaptureServer:
@@ -38,10 +67,7 @@ class CaptureServer:
         self.mode = mode
         self.upstream = (upstream or "").rstrip("/")
         if mode == "forward":
-            host = urllib.parse.urlparse(self.upstream).hostname or ""
-            if self.upstream.lower().startswith("http://") and host not in ("127.0.0.1", "localhost", "::1"):
-                raise ValueError(f"refusing plain-http upstream {self.upstream!r}: "
-                                 "API keys would be sent in cleartext")
+            _check_upstream(self.upstream)
         self.reply = reply
         self.requests: list[dict] = []
         self.total = 0  # every request ever received; clear() does not reset it
@@ -52,8 +78,22 @@ class CaptureServer:
             def log_message(self, *a):  # silence
                 pass
 
+            def _reply(self, code, data):
+                self.send_response(code)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
             def do_POST(self):
-                n = int(self.headers.get("content-length", 0))
+                try:
+                    n = int(self.headers.get("content-length", 0))
+                    if n < 0:
+                        raise ValueError
+                except ValueError:
+                    return self._reply(400, b'{"error": "bad content-length"}')
+                if n > MAX_REQUEST_BYTES:
+                    return self._reply(413, b'{"error": "request body too large"}')
                 raw = self.rfile.read(n) or b"{}"
                 try:
                     body = json.loads(raw)
@@ -77,12 +117,16 @@ class CaptureServer:
                         )
                         try:
                             with _OPENER.open(req, timeout=120) as r:
-                                data, code = r.read(), r.status
+                                data, code = r.read(MAX_RESPONSE_BYTES + 1), r.status
+                                if len(data) > MAX_RESPONSE_BYTES:
+                                    data, code = b'{"error": "upstream response too large"}', 502
                         except urllib.error.HTTPError as e:
                             if 300 <= e.code < 400:
                                 data, code = b'{"error": "upstream redirect refused"}', 502
                             else:
-                                data, code = e.read(), e.code
+                                data, code = e.read(MAX_RESPONSE_BYTES + 1), e.code
+                                if len(data) > MAX_RESPONSE_BYTES:
+                                    data, code = b'{"error": "upstream response too large"}', 502
                         except Exception as e:  # timeout, DNS, TLS, connection reset
                             msg = json.dumps({"error": f"upstream unreachable: {type(e).__name__}"})
                             data, code = msg.encode(), 502

@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.4.12 (2026-12-08)
+Capture server hardening (forward mode). It only listens on 127.0.0.1, so these are defence in depth.
+- Paths: dot segments (`.` and `..`) are refused after percent-decoding (also `%2e`, `%2E` and double-encoded `%252e`), as are NUL and backslash.
+- The `@` check now applies to the path only, so a query string such as `?user=a@b.example` is no longer rejected.
+- Upstream URL: only `https://` (or `http://` on loopback) is accepted. `ftp://`, `file://`, `gopher://` and scheme-less values were accepted before and now raise.
+- Request `content-length`: missing/negative/non-numeric gives 400; above 8 MiB gives 413 before the body is read.
+- Upstream response is capped at 16 MiB (502 `upstream response too large`).
+- 21 new test cases in `tests/test_capture.py`. 81 unit tests passing.
+
 ## v1.4.11 (2026-12-08)
 - Recall report: the "answered" figure counted every row, including rows that ended in a provider error. It is now rows minus errors, and the label shows the error count (`session (28 answered, 2 error)`). Only the label changed; no grade or count in the tables moved.
 - Regenerated `out-0.1.25-openrouter/RECALL_REPORT.md` with the corrected label (it said "session (30 answered)" next to 2 provider credit errors). Same label fix in `out-kimi/RECALL_REPORT.md` (3 errors: 7 answered) and `out-gemini/RECALL_REPORT.md`. The remaining report folders have no error rows and are unchanged.
