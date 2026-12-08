@@ -25,6 +25,7 @@ from __future__ import annotations
 import datetime
 import importlib.metadata
 import json
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -61,11 +62,15 @@ def installed_version():
 
 
 def _semver_key(v):
-    parts = []
-    for piece in (v or "").split("."):
-        digits = "".join(ch for ch in piece if ch.isdigit())
-        parts.append(int(digits) if digits else 0)
-    return tuple(parts)
+    """Sort key for versions like 0.1.25 or 0.1.26rc1: a pre-release sorts below its release."""
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?$", (v or "").strip())
+    if not m:
+        return (-1, -1, -1, -1, -1)
+    major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if m.group(4) is None:
+        return (major, minor, patch, 1, 0)
+    order = {"a": 0, "b": 1, "rc": 2}
+    return (major, minor, patch, 0, order[m.group(4)] * 1000 + int(m.group(5)))
 
 
 def load_baseline(out_dir="out"):
@@ -81,11 +86,11 @@ def load_baseline(out_dir="out"):
 
 def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
     installed = installed_version()
-    latest = latest_version()
     if installed is None:
         print("openminion is not installed in this environment: nothing to probe "
               "(pip install --require-hashes -r requirements.txt)", file=sys.stderr)
         return EXIT_PREFLIGHT
+    latest = latest_version()
     try:
         res = probes.run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy")
     except probes.PreflightFailed as e:

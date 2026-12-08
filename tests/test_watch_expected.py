@@ -65,3 +65,21 @@ def test_sdk_not_installed_exits_4_with_the_phrase_the_workflow_greps(monkeypatc
     assert watch.run() == 4
     # watch.yml picks its own issue title by grepping this exact phrase in the combined output
     assert "openminion is not installed" in capsys.readouterr().err
+
+
+def test_semver_key_pre_release_sorts_below_release():
+    from agentamnesia.watch import _semver_key
+    assert _semver_key("0.1.26rc1") < _semver_key("0.1.26")
+    assert _semver_key("0.1.26rc2") > _semver_key("0.1.26rc1")
+    assert _semver_key("0.1.26b1") < _semver_key("0.1.26rc1")
+    assert _semver_key("0.2.0") > _semver_key("0.1.99")
+    assert _semver_key("0.1.26") > _semver_key("0.1.25")
+    assert _semver_key("garbage") < _semver_key("0.0.1")
+
+
+def test_not_installed_check_runs_before_the_pypi_lookup(monkeypatch):
+    def boom():
+        raise AssertionError("PyPI must not be queried when openminion is not installed")
+    monkeypatch.setattr(watch, "installed_version", lambda: None)
+    monkeypatch.setattr(watch, "latest_version", boom)
+    assert watch.run() == 4

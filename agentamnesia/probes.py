@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import json
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -330,6 +331,7 @@ def run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy", log
     for fn in PROBES:
         srv = CaptureServer(mode=mode, upstream=base_url).start()
         WORKER_LOG.clear()
+        env = None
         try:
             env = make_home(srv.base_url, model, api_key)
             r = fn(srv, env)
@@ -338,6 +340,8 @@ def run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy", log
             r = result(fn.__name__, fn.__doc__ or fn.__name__, "", f"probe crashed: {type(e).__name__}: {e}", "ERROR")
         finally:
             srv.stop()
+            if env:  # the per-probe home is single-use; do not leave it in the temp dir
+                shutil.rmtree(env["HOME"], ignore_errors=True)
         for item in (r if isinstance(r, list) else [r]):
             log(f"[{item['status']:5}] {item['id']:4} {item['title']}")
             out.append(item)

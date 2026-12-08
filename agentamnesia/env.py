@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -73,6 +74,7 @@ def make_home(base_url: str, model: str, api_key: str = "dummy") -> dict:
         env=env, capture_output=True, text=True, timeout=60,
     )
     if r.returncode != 0:
+        shutil.rmtree(home, ignore_errors=True)
         raise RuntimeError("openminion setup failed: " + r.stdout[-300:] + r.stderr[-300:])
     return env
 

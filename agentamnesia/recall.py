@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -258,6 +259,11 @@ def run(args):
     rows = _load_rows(f)
     print(f"{args.mode}: {len(rows)}/30 answered")
     summarize(out)
+    if not [q for q in questions() if q["id"] not in {r["id"] for r in rows}]:
+        # fully answered: the SDK home and its pointer are no longer needed.
+        # An interrupted run keeps both so the next invocation can resume.
+        home_file.unlink(missing_ok=True)
+        shutil.rmtree(env["HOME"], ignore_errors=True)
 
 
 def _load_rows(p):
