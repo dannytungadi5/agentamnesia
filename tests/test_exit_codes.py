@@ -68,3 +68,35 @@ def test_status_change_wins_over_new_sdk():
     assert watch.exit_code({"P3": "PASS"}, [], "0.1.25", "0.1.26") == exitcodes.EXIT_NEW_SDK
     assert watch.exit_code({}, [], "0.1.25", "0.1.25") == exitcodes.EXIT_NO_BASELINE
     assert watch.exit_code({"P3": "PASS"}, [], "0.1.25", "0.1.25") == exitcodes.EXIT_OK
+
+
+def test_recall_regrade_does_not_need_mode(tmp_path):
+    import json
+    (tmp_path / "recall-thread.jsonl").write_text(json.dumps(
+        dict(id="t01", kind="trap", want=[], avoid=[], reply="I don't know.", grade="confabulated", grader="w1")) + "\n")
+    cli.main(["recall", "--regrade", "--out", str(tmp_path)])  # no --mode, must not exit
+    assert "thread (1 answered)" in (tmp_path / "RECALL_REPORT.md").read_text()
+
+
+def test_recall_live_without_mode_exits_6(tmp_path, capsys):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["recall", "--out", str(tmp_path)])
+    assert e.value.code == exitcodes.EXIT_USAGE
+    assert "--mode" in capsys.readouterr().err
+
+
+def test_preflight_hint_for_missing_module_does_not_mention_proxy():
+    h = probes.preflight_hint("a local httpx call to the capture server failed: ModuleNotFoundError: No module named 'httpx'")
+    assert "pip install" in h and "proxy" not in h.lower()
+
+
+def test_preflight_hint_for_other_causes_keeps_the_proxy_advice():
+    h = probes.preflight_hint("a local httpx call to the capture server failed: ConnectError: boom")
+    assert "proxy" in h.lower() and "NO_PROXY" in h
+
+
+def test_run_all_preflight_message_uses_the_cause_specific_hint(monkeypatch):
+    monkeypatch.setattr(probes, "preflight", lambda: "failed: ModuleNotFoundError: No module named 'httpx'")
+    with pytest.raises(probes.PreflightFailed) as e:
+        probes.run_all()
+    assert "pip install" in str(e.value) and "proxy" not in str(e.value).lower()

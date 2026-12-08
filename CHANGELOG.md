@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.14 (2026-12-08)
+CLI.
+- `recall --regrade` no longer needs `--mode` (it re-grades every mode file found in `--out`, as it always did; the flag was required only by the parser). A live `recall` without `--mode` now exits 6 with a clear message.
+- Preflight failure message: the proxy / `NO_PROXY` advice is shown only when the cause is not a missing module. A `ModuleNotFoundError` now says to install the requirements (`pip install --require-hashes -r requirements.txt`).
+- Correction to v1.4.13: its notes said an exit 6 (bad `--simulate-change` id) only fails the job. The manual run for it (run 48048192419, id `P999`) showed the issue step still opened an issue ("watch: run did not complete"), because that step only skipped exit 0. The issue step now also skips exit 6, as v1.4.13 intended. The log commit step already skipped it.
+- 5 new tests. 87 unit tests passing.
+
 ## v1.4.13 (2026-12-08)
 Workflows and exit codes.
 - `watch` exit codes: an unknown `--simulate-change` id now exits 6 (usage) instead of 3; "openminion not installed" now exits 4 (preflight) instead of 3. Exit 3 now only means "no usable baseline". The workflow opens a separate issue titled "watch: openminion not installed, no probe ran" for the not-installed case, and exit 6 only fails the job (no issue, no log commit).

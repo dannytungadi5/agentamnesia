@@ -20,7 +20,8 @@ def main(argv=None):
     r = sub.add_parser("recall", help="scored 30-question recall test against a real model")
     r.add_argument("--base-url", default=os.environ.get("AGENTAMNESIA_BASE_URL"))
     r.add_argument("--model", default=os.environ.get("AGENTAMNESIA_MODEL"))
-    r.add_argument("--mode", choices=["session", "thread"], required=True)
+    r.add_argument("--mode", choices=["session", "thread"], default=None,
+                   help="required for a live run; --regrade re-grades every mode found in --out and ignores it")
     r.add_argument("--out", default="out")
     r.add_argument("--budget", type=int, default=90, help="seconds of work per invocation (resumable)")
     r.add_argument("--regrade", action="store_true",
@@ -65,6 +66,9 @@ def main(argv=None):
         if getattr(args, "regrade", False):
             recall.regrade(args.out)
         else:
+            if not args.mode:
+                print("recall: --mode session|thread is required unless --regrade is given", file=sys.stderr)
+                sys.exit(EXIT_USAGE)
             recall.run(args)
 
 

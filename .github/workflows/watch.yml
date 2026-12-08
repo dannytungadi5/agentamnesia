@@ -73,7 +73,7 @@ jobs:
           done
           if [ "$pushed" != 1 ]; then echo "push failed after 3 tries, the regression log update was not saved"; exit 1; fi
       - name: open issue when watch needs attention
-        if: steps.watch.outputs.exit != '0'
+        if: steps.watch.outputs.exit != '0' && steps.watch.outputs.exit != '6'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CODE: ${{ steps.watch.outputs.exit }}

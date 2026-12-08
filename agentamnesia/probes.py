@@ -313,13 +313,19 @@ def preflight():
         srv.stop()
 
 
+def preflight_hint(problem):
+    """Say what to check for this cause: a missing module is not a proxy problem."""
+    if "ModuleNotFoundError" in problem or "No module named" in problem:
+        return "A Python module is missing in this environment: pip install --require-hashes -r requirements.txt"
+    return ("Check proxy settings (NO_PROXY must not contain '[::1]' with httpx 0.29; use '::1') "
+            "and that httpx is installed.")
+
+
 def run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy", log=print):
     """Run every probe in a fresh home each. mode=forward records a real model run."""
     problem = preflight()
     if problem:
-        raise PreflightFailed("preflight failed, no probe was run: " + problem +
-                         "\nCheck proxy settings (NO_PROXY must not contain '[::1]' with httpx 0.29; use '::1') "
-                         "and that httpx is installed.")
+        raise PreflightFailed("preflight failed, no probe was run: " + problem + "\n" + preflight_hint(problem))
     out = []
     for fn in PROBES:
         srv = CaptureServer(mode=mode, upstream=base_url).start()
