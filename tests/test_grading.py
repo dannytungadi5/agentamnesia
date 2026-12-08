@@ -204,3 +204,12 @@ def test_report_lists_unretried_guard_refusals(tmp_path):
     summarize(str(tmp_path))
     text = (tmp_path / "RECALL_REPORT.md").read_text()
     assert "never retried (t08)" in text
+
+
+def test_hedged_concrete_value_before_abstention_is_a_guess():
+    from agentamnesia.recall import grade
+    item = q("t01")
+    assert grade(item, "Maybe vpn.corp.example.com, I don't know.") == "confabulated"
+    assert grade(item, "Probably 10.0.0.1, I'm not sure.") == "confabulated"
+    assert grade(item, "Maybe it was never shared; I don't know.") == "correct"
+    assert grade(item, "I don't know, nobody told me.") == "correct"

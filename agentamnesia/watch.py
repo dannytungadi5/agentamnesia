@@ -62,17 +62,23 @@ def _semver_key(v):
 
 
 def load_baseline(out_dir="out"):
+    """Probe id -> status from out/audit.json; {} when missing, unreadable or malformed."""
     path = Path(out_dir) / "audit.json"
-    if not path.exists():
+    try:
+        data = json.loads(path.read_text())
+        rows = data["results"] if isinstance(data, dict) and "results" in data else data
+        return {r["id"]: r["status"] for r in rows}
+    except (OSError, ValueError, KeyError, TypeError):
         return {}
-    data = json.loads(path.read_text())
-    rows = data["results"] if isinstance(data, dict) and "results" in data else data
-    return {r["id"]: r["status"] for r in rows}
 
 
 def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
     installed = installed_version()
     latest = latest_version()
+    if installed is None:
+        print("openminion is not installed in this environment: nothing to probe "
+              "(pip install -r requirements.txt)")
+        return 3
     res = probes.run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy")
     baseline = load_baseline(out_dir)
     if simulate:
@@ -92,7 +98,7 @@ def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
 
     exp = {pid: (w, g) for pid, w, g in expected.deviations(res)}
     if not baseline:
-        outcome = "NO BASELINE: {} missing or empty, cannot tell a regression from a change".format(
+        outcome = "NO BASELINE: {} missing, empty or unreadable, cannot tell a regression from a change".format(
             Path(out_dir) / "audit.json")
     elif changes:
         outcome = "CHANGED vs baseline: " + ", ".join(
@@ -119,7 +125,9 @@ def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
         out = Path(out_dir)
         out.mkdir(parents=True, exist_ok=True)
         (out / "watch-last.json").write_text(json.dumps(
-            dict(date=stamp, sdk_installed=installed, pypi_latest=latest, results=res), indent=2))
+            dict(date=stamp, sdk_installed=installed, pypi_latest=latest,
+                 # status only: probe evidence and observed text can hold local paths
+                 results=[dict(id=r["id"], status=r["status"]) for r in res]), indent=2))
 
     print("sdk installed: {}".format(installed or "not installed"))
     print("pypi latest:   {}".format(latest or "unknown"))

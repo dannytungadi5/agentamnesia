@@ -38,3 +38,26 @@ def test_watch_exit_codes():
 
 def test_load_baseline_missing(tmp_path):
     assert watch.load_baseline(str(tmp_path)) == {}
+
+
+def test_load_baseline_corrupt_or_malformed(tmp_path):
+    (tmp_path / "audit.json").write_text("{not json")
+    assert watch.load_baseline(str(tmp_path)) == {}
+    (tmp_path / "audit.json").write_text('{"results": [{"status": "PASS"}]}')
+    assert watch.load_baseline(str(tmp_path)) == {}
+    (tmp_path / "audit.json").write_text('"nope"')
+    assert watch.load_baseline(str(tmp_path)) == {}
+
+
+def test_pypi_failure_is_none(monkeypatch):
+    def boom(*a, **k):
+        raise OSError("offline")
+    monkeypatch.setattr(watch.urllib.request, "urlopen", boom)
+    assert watch.latest_version() is None
+
+
+def test_sdk_not_installed_exits_3(monkeypatch, capsys):
+    monkeypatch.setattr(watch, "installed_version", lambda: None)
+    monkeypatch.setattr(watch, "latest_version", lambda: "9.9.9")
+    assert watch.run() == 3
+    assert "not installed" in capsys.readouterr().out

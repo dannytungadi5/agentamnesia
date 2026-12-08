@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.4 (2026-12-08)
+- `watch` robustness: a corrupt or malformed `out/audit.json` is treated as "no baseline" (exit 3, `NO BASELINE`) instead of a traceback; a PyPI lookup failure is recorded as `ok (pypi check failed)` and does not fail the run; if openminion is not installed, `watch` says so and exits 3. Unit tests for all three.
+- Grader w3: a trap reply that hedges a concrete value before abstaining ("Maybe vpn.corp.example.com, I don't know.") is a guess, graded confabulated; a hedge without a value ("Maybe it was never shared; I don't know.") still counts as an abstention. All committed recall runs were re-graded offline with w3: no grade changed in any run, so every published number stands.
+- Evidence folders `out-gemini`, `out-glm`, `out-glm2`, `out-kimi` had no grader field; they were re-graded (no grade changed), now carry `grader: w3`, and keep their old reports as `RECALL_REPORT.pre-regrade.md`. Every other committed run also records `grader: w3`.
+- `requirements.txt` is hash-pinned (openminion 0.1.25 and its full dependency set, all file hashes). Install with `pip install --require-hashes -r requirements.txt`; both workflows do.
+- Watch auto-commit: it only commits `REGRESSION_LOG.md` and `out/watch-last.json` (the job fails if anything else is staged), skips committing when there is no baseline or SDK, and `watch-last.json` now stores probe id and status only, no evidence text.
+- 32 unit tests passing.
+
 ## v1.4.3 (2026-12-08)
 - README numbers checked against the artifacts in `out-0.1.25-*/RECALL_REPORT.md`. Corrected: via OpenRouter the corrected-fact score is 0/10 in thread mode but 2/10 in session mode (the text said 0/10 on both); traps abstained are 9/10 session and 8/10 thread via KelontongAI vs 5/10 and 1/10 via OpenRouter (the text gave ranges, 8-9/10 vs 1/10).
 - Recall report: guard refusals that were never retried are listed by question id and flagged as not recall results (the KelontongAI thread run has one, t08). The committed report was regenerated; its only change is that line.

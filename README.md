@@ -36,7 +36,7 @@ Known limitation: the capture server buffers full upstream responses, so streami
 
 ```bash
 python3.11 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt   # or: pip install .  (adds the `agentamnesia` command)
+pip install -r requirements.txt   # hash-pinned, pip verifies every file; or: pip install .  (adds the `agentamnesia` command)
 python -m agentamnesia.cli audit --out out          # deterministic, free, about 1 minute
 ```
 

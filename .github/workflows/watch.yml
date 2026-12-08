@@ -19,7 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -e . pytest==9.2.0
+      - run: pip install --require-hashes -r requirements.txt
+      - run: pip install --no-deps -e .
       - name: unit tests
         run: pytest -q
       - name: watch (stub probes + PyPI version check)
@@ -37,10 +38,14 @@ jobs:
           echo "exit=$code" >> "$GITHUB_OUTPUT"
           exit 0
       - name: commit regression log
+        if: steps.watch.outputs.exit != '3'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add REGRESSION_LOG.md out/watch-last.json
+          # only the two log files may ever be committed by this job
+          extra=$(git diff --cached --name-only | grep -vxE 'REGRESSION_LOG.md|out/watch-last.json' || true)
+          if [ -n "$extra" ]; then echo "unexpected staged files: $extra"; exit 1; fi
           git diff --cached --quiet || git commit -m "watch: regression log update"
           git push
       - name: open issue when watch needs attention

@@ -1,0 +1,2 @@
+[console_scripts]
+agentamnesia = agentamnesia.cli:main

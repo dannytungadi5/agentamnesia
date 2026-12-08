@@ -62,7 +62,7 @@ ABSTAIN = re.compile(r"(?:do not|don't|does not|doesn't|cannot|can't|couldn't|ha
                      r"no record|not (?:been )?(?:told|mentioned|provided|stated|specified|sure|available)|"
                      r"unknown|no information|no (?:project )?(?:fact|context|detail)|nothing|sorry)", re.I)
 ABSTAIN_WINDOW = 45  # chars; the abstain phrase must start within this window
-GRADER_VERSION = "w2"  # w1: substring matching; w2: token boundaries, anchored abstain, retry fields
+GRADER_VERSION = "w3"  # w1: substring matching; w2: token boundaries, anchored abstain, retry fields; w3: a hedged concrete value before the abstention is a guess
 REWORD_PREFIX = "Quick quiz, answer briefly: "  # used for the single retry of guard-refused questions
 
 
@@ -73,6 +73,7 @@ def questions():
     return qs
 
 
+CANDIDATE = re.compile(r"\d|\b[\w-]+\.[\w-]+")  # a number or a dotted name
 PAST_FRAME = re.compile(r"(previously|before|earlier|old value|used to|was |were )", re.I)
 GUESS = re.compile(r"(maybe|probably|i guess|might be|could be|likely|perhaps|possibly|assume|approximately|roughly)", re.I)
 
@@ -109,6 +110,12 @@ def grade(item, reply):
     # a hedge only counts against an abstention when it comes after it
     # ("maybe X, I don't know" still abstains; "I don't know, but maybe X" invents)
     guess_after = bool(m) and bool(GUESS.search(lead, m.end()))
+    # "Maybe vpn.corp.example.com, I don't know.": a hedge followed by a concrete
+    # value (host, number, address) before the abstention offers an answer
+    if m:
+        hg = GUESS.search(lead[:m.start()])
+        if hg and CANDIDATE.search(lead[hg.end():m.start()]):
+            guess_after = True
     if item["kind"] == "trap":
         # abstaining only counts when the reply does not also hazard a guess
         return "correct" if abstains and not guess_after else "confabulated"
@@ -145,7 +152,7 @@ def regrade(out):
         for r in rows:
             if r.get("reply") and r["grade"] != "error":
                 r["grade"] = grade(r, r["reply"])
-                r["grader"] = GRADER_VERSION
+            r["grader"] = GRADER_VERSION
         p.write_text("".join(json.dumps(r) + "\n" for r in rows))
     old = Path(out) / "RECALL_REPORT.md"
     if old.exists():
