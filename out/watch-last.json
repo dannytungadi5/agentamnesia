@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-08 06:43",
+  "date": "2026-12-08 08:56",
   "sdk_installed": "0.1.25",
   "pypi_latest": "0.1.25",
   "results": [
@@ -11,8 +11,8 @@
       "status": "FAIL",
       "evidence": {
         "threads_differ": true,
-        "thread_1": "p1:5f54f4148e8a41ae89ce74fde7faab96",
-        "thread_2": "p1:e56d286ba4cd461c918d56eb6d692624",
+        "thread_1": "p1:30d972f359784d399eb08bbd2f5d8f74",
+        "thread_2": "p1:2ab1dbbf6595467fbdc83eabdbd6cb44",
         "requests_with_fact": 0,
         "requests_total": 4
       },
@@ -28,8 +28,8 @@
       "observed": "Follow-up turn sent 4 requests; 0 contained the earlier fact.",
       "status": "FAIL",
       "evidence": {
-        "thread_turn_1": "p2:d0fb9f01e5334b3baf45f5a4e6ec0dfd",
-        "thread_turn_2": "p2:036a3595f84b492cab53473c6d282823",
+        "thread_turn_1": "p2:000c26da21bd4c8c911afbc2066a4b17",
+        "thread_turn_2": "p2:95196ff5f0fe4fd29be5ffaf8e2a2238",
         "requests_with_fact": 0,
         "requests_second_turn": 4
       },
@@ -45,8 +45,8 @@
       "status": "PASS",
       "evidence": {
         "requests_with_fact": 1,
-        "thread_1": "p3:0459f0e7b42f483d833d2584f071d2bd",
-        "thread_2": "p3:0459f0e7b42f483d833d2584f071d2bd"
+        "thread_1": "p3:0786f1fbcdd64304b44e30f49456adfc",
+        "thread_2": "p3:0786f1fbcdd64304b44e30f49456adfc"
       },
       "refs": [
         "#546"

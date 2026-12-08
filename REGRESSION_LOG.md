@@ -6,3 +6,4 @@ One row per `agentamnesia watch` run. Probes are deterministic and run in stub m
 | date (UTC) | sdk installed | pypi latest | probes | result |
 |---|---|---|---|---|
 | 2026-12-08 06:43 | 0.1.25 | 0.1.25 | 11/11 match baseline | ok |
+| 2026-12-08 08:56 | 0.1.25 | 0.1.25 | 11/11 match baseline | ok |
