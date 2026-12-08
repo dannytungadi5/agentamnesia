@@ -5,9 +5,11 @@ Checks the installed OpenMinion version against PyPI, runs the stub probes
 baseline (out/audit.json), appends one row to REGRESSION_LOG.md, and exits
 non-zero when something changed that a human should look at:
 
-  exit 0: probes match the baseline, no newer SDK on PyPI
-  exit 1: a probe CHANGED status vs the baseline (real regression or fix)
+  exit 0: probes match the baseline and the expected table, no newer SDK on PyPI
+  exit 1: a probe CHANGED status vs the baseline or the expected table
+          (real regression or fix), or a probe errored
   exit 2: probes match, but PyPI has a newer openminion than the installed one
+  exit 3: there is no usable baseline (out/audit.json missing or empty)
 
 Known findings (e.g. P1/P2/P4/P5 FAIL) are in the baseline, so they do not
 count as regressions. Re-run `agentamnesia audit` and commit out/audit.json
@@ -22,7 +24,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from . import probes, report
+from . import expected, probes, report
 
 PYPI_URL = "https://pypi.org/pypi/openminion/json"
 PACKAGE = "openminion"
@@ -68,44 +70,69 @@ def load_baseline(out_dir="out"):
     return {r["id"]: r["status"] for r in rows}
 
 
-def run(out_dir="out", log_path="REGRESSION_LOG.md"):
+def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
     installed = installed_version()
     latest = latest_version()
     res = probes.run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy")
     baseline = load_baseline(out_dir)
-    changes = [r for r in res if baseline.get(r["id"]) not in (None, r["status"])]
+    if simulate:
+        if simulate not in {r["id"] for r in res}:
+            print("--simulate-change: unknown probe id {}".format(simulate))
+            return 3
+        for r in res:
+            if r["id"] == simulate:
+                r["status"] = "PASS" if r["status"] != "PASS" else "FAIL"
+    changes = {r["id"]: r for r in res if baseline.get(r["id"]) not in (None, r["status"])}
+    for pid, _want, _got in expected.deviations(res):
+        changes.setdefault(pid, next(r for r in res if r["id"] == pid))
+    changes = [r for r in res if r["id"] in changes]
     unknown = [r for r in res if r["id"] not in baseline]
     matches = len(res) - len(changes) - len(unknown)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
 
-    if changes:
+    exp = {pid: (w, g) for pid, w, g in expected.deviations(res)}
+    if not baseline:
+        outcome = "NO BASELINE: {} missing or empty, cannot tell a regression from a change".format(
+            Path(out_dir) / "audit.json")
+    elif changes:
         outcome = "CHANGED vs baseline: " + ", ".join(
-            "{} {}->{}".format(r["id"], baseline[r["id"]], r["status"]) for r in changes)
+            "{} {}->{}".format(r["id"], baseline.get(r["id"]) or exp.get(r["id"], ("?", "?"))[0], r["status"])
+            for r in changes)
     elif latest and installed and _semver_key(latest) > _semver_key(installed):
         outcome = "new SDK available"
     elif latest is None:
         outcome = "ok (pypi check failed)"
     else:
         outcome = "ok"
+    if simulate:
+        outcome += " (simulated)"
 
-    log = Path(log_path)
-    if not log.exists() or LOG_HEADER not in log.read_text():
-        log.write_text(LOG_HEADER + ("" if not log.exists() else "\n" + log.read_text()))
-    with log.open("a") as f:
-        f.write("| {} | {} | {} | {}/{} match baseline | {} |\n".format(
-            stamp, installed or "not installed", latest or "unknown", matches, len(res), outcome))
+    if not simulate:
+        log = Path(log_path)
+        if not log.exists() or LOG_HEADER not in log.read_text():
+            log.write_text(LOG_HEADER + ("" if not log.exists() else "\n" + log.read_text()))
+        with log.open("a") as f:
+            f.write("| {} | {} | {} | {}/{} match baseline | {} |\n".format(
+                stamp, installed or "not installed", latest or "unknown", matches, len(res), outcome))
 
-    # keep a full machine-readable copy of this run's probe results
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "watch-last.json").write_text(json.dumps(
-        dict(date=stamp, sdk_installed=installed, pypi_latest=latest, results=res), indent=2))
+        # keep a full machine-readable copy of this run's probe results
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "watch-last.json").write_text(json.dumps(
+            dict(date=stamp, sdk_installed=installed, pypi_latest=latest, results=res), indent=2))
 
     print("sdk installed: {}".format(installed or "not installed"))
     print("pypi latest:   {}".format(latest or "unknown"))
     print("probes:        {}/{} match baseline".format(matches, len(res)))
     print("result:        {}".format(outcome))
-    print("logged to {}".format(log_path))
+    if not simulate:
+        print("logged to {}".format(log_path))
+    return exit_code(baseline, changes, installed, latest)
+
+
+def exit_code(baseline, changes, installed, latest):
+    if not baseline:
+        return 3
     if changes:
         return 1
     if latest and installed and _semver_key(latest) > _semver_key(installed):

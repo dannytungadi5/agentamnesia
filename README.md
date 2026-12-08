@@ -120,6 +120,7 @@ The harness drives the OpenMinion SDK the same way your app does (`Agent`, `APIR
    ```
    The 30 fixed questions (10 facts, 10 corrections, 10 traps) grade from stored state and capture counts, not from trusting the model's own answers. The run is resumable: a flaky endpoint costs retries, not the run.
 2. **Your SDK version.** `pip install openminion==<version>` (or a dev checkout) and rerun `python -m agentamnesia.cli audit --out out`. The deterministic probes (session resume, memory records, expiry, GC, memctl) need no model and take about a minute, so they work as a regression gate before each SDK upgrade.
+   `audit` exits non-zero when a probe differs from the expected table in `agentamnesia/expected.py` (P1, P2, P4, P5 FAIL are the known findings), and `watch` exits 1 on a change, 2 on a new SDK on PyPI, 3 when there is no baseline.
 3. **Your data stays local.** Keys come from the environment only, state lives in a temp dir, and the capture server binds to localhost.
 
 If a probe fails on your setup, the issue bodies linked under "Upstream impact" each carry a one-command repro you can adapt.

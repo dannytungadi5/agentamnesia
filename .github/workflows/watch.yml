@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "17 0 * * 1"   # weekly, Monday 00:17 UTC
   workflow_dispatch:
+    inputs:
+      simulate_change:
+        description: "CI self-test only: pretend this probe id changed status (e.g. P3). Leave empty for a normal run."
+        required: false
+        default: ""
 permissions:
   contents: write   # commit REGRESSION_LOG.md updates
   issues: write     # open an issue when a new OpenMinion version appears
@@ -19,7 +24,18 @@ jobs:
         run: pytest -q
       - name: watch (stub probes + PyPI version check)
         id: watch
-        run: python -m agentamnesia.cli watch; echo "exit=$?" >> "$GITHUB_OUTPUT"
+        env:
+          SIMULATE: ${{ github.event.inputs.simulate_change }}
+        run: |
+          set +e
+          if [ -n "$SIMULATE" ]; then
+            python -m agentamnesia.cli watch --simulate-change "$SIMULATE"
+          else
+            python -m agentamnesia.cli watch
+          fi
+          code=$?
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          exit 0
       - name: commit regression log
         run: |
           git config user.name "github-actions[bot]"
@@ -27,13 +43,24 @@ jobs:
           git add REGRESSION_LOG.md out/watch-last.json
           git diff --cached --quiet || git commit -m "watch: regression log update"
           git push
-      - name: open issue on new SDK version
-        if: steps.watch.outputs.exit == '2'
+      - name: open issue when watch needs attention
+        if: steps.watch.outputs.exit != '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CODE: ${{ steps.watch.outputs.exit }}
         run: |
-          gh issue list --state open --label watch --json number -q '.[0].number' > /tmp/existing || true
+          case "$CODE" in
+            1) title="watch: probe status changed"; why="a stub probe differs from the baseline or the expected table" ;;
+            2) title="New openminion version on PyPI"; why="PyPI has a newer openminion than the pinned version" ;;
+            *) title="watch: no usable baseline"; why="out/audit.json is missing or empty, or the run could not complete" ;;
+          esac
+          gh label create watch --color BFD4F2 --description "agentamnesia watch" 2>/dev/null || true
+          gh issue list --state open --label watch --json number -q '.[0].number' > /tmp/existing
           if [ -s /tmp/existing ]; then exit 0; fi
-          gh issue create --label watch \
-            --title "New openminion version on PyPI" \
-            --body "agentamnesia watch detected a newer openminion on PyPI than the pinned version. See REGRESSION_LOG.md. Re-run the recall suite against the new version before claiming compatibility."
+          gh issue create --label watch --title "$title" \
+            --body "agentamnesia watch exit code $CODE: $why. See REGRESSION_LOG.md and the workflow run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Re-run the recall suite before claiming compatibility with a new version."
+      - name: fail the job on regressions or a missing baseline
+        if: steps.watch.outputs.exit == '1' || steps.watch.outputs.exit == '3' || steps.watch.outputs.exit == ''
+        run: |
+          echo "watch exit code: ${{ steps.watch.outputs.exit }}"
+          exit 1

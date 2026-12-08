@@ -5,7 +5,7 @@ import argparse
 import os
 import sys
 
-from . import probes, report
+from . import expected, probes, report
 
 
 def main(argv=None):
@@ -26,7 +26,10 @@ def main(argv=None):
                    help="offline only: re-grade recorded replies with the current grader, "
                         "keeps the old report as RECALL_REPORT.pre-regrade.md")
     w = sub.add_parser("watch", help="re-run the stub probes, log to REGRESSION_LOG.md, "
-                                     "flag new SDK versions (exit 2) and regressions (exit 1)")
+                                     "flag new SDK versions (exit 2), probe changes (exit 1) "
+                                     "and a missing baseline (exit 3)")
+    w.add_argument("--simulate-change", metavar="PROBE_ID", default=None,
+                   help="CI self-test: pretend this probe changed status (nothing is logged)")
     w.add_argument("--out", default="out")
     w.add_argument("--log", default="REGRESSION_LOG.md")
     args = ap.parse_args(argv)
@@ -38,10 +41,18 @@ def main(argv=None):
         mode = "forward" if args.live else "stub"
         res = probes.run_all(mode=mode, base_url=args.base_url, model=args.model, api_key=key)
         print(report.save(res, mode, args.model if args.live else "stub (no model)", args.out))
+        errors = [r["id"] for r in res if r["status"] == "ERROR"]
+        if errors:
+            sys.exit("audit: probe error(s): " + ", ".join(errors))
+        if not args.live:
+            bad = expected.deviations(res)
+            if bad:
+                sys.exit("audit: probe status differs from the expected table: " + ", ".join(
+                    "{} expected {} got {}".format(*b) for b in bad))
     else:
         if args.cmd == "watch":
             from . import watch
-            sys.exit(watch.run(out_dir=args.out, log_path=args.log))
+            sys.exit(watch.run(out_dir=args.out, log_path=args.log, simulate=args.simulate_change))
         from . import recall
         if getattr(args, "regrade", False):
             recall.regrade(args.out)

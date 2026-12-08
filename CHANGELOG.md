@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.4.1 (2026-12-08)
+- Watch CI repaired. The weekly `watch` workflow had never run; reading it showed it would have reported success whatever the probes did.
+  - `pyproject.toml` pinned `openminion==0.1.24` while `requirements.txt` and the docs say 0.1.25; now 0.1.25 everywhere.
+  - The workflow no longer swallows the exit code: it records it, commits the log, opens an issue for exit 1, 2 or 3, then fails the job on 1 or 3.
+  - The issue step used a jq filter that always printed something, so an issue would never have been opened; it now checks for an existing open `watch` issue correctly and creates the `watch` label if missing.
+  - Manual runs accept `simulate_change` (a probe id) to demonstrate a red run without touching the log.
+- `audit` and `watch` compare against an explicit expected table (`agentamnesia/expected.py`: P1, P2, P4, P5 FAIL are the known findings). Any probe that differs in either direction, or errors, exits non-zero. `audit --live` is not gated.
+- `watch` with no `out/audit.json` baseline now reports `NO BASELINE` and exits 3 instead of "ok".
+- 27 unit tests passing.
+
 ## v1.3 (2026-12-08)
 - Report fix: the "before retry" refusal-rate line no longer double-counts rows that were retried and still refused (it could print impossible fractions like 3/2).
 - `recall --regrade` now makes RECALL_REPORT.md the regraded report; the previous report is kept as RECALL_REPORT.pre-regrade.md. The committed 0.1.24 evidence was re-graded and committed as produced by the tool (jsonl rows carry `grader: w2`; deepseek guard refusals are now 7/30 session, 6/30 thread).
