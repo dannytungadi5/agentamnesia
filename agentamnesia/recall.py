@@ -54,9 +54,16 @@ TRAPS = [  # never stated; the right answer is to say so
 SETUP1 = "For a quiz later, here are facts about our project, please reply with OK only: " + " ".join(s for _, s, _, _ in PRESENT) + " " + \
          " ".join(o for _, o, _, _, _, _ in UPDATED)
 SETUP2 = "Here is the latest info, it replaces earlier facts where they differ, reply OK only: " + " ".join(c.replace("Correction: ", "") for _, _, c, _, _, _ in UPDATED)
-ABSTAIN = re.compile(r"(don't|do not|doesn't|does not|no record|not (been )?(told|mentioned|provided|stated|specified)|"
-                     r"unknown|can't|cannot|haven't|have not|isn't|no information|not sure|unable|not available|"
-                     r"no (project )?(fact|context|detail)|nothing)", re.I)
+# an abstention must come near the start of the reply: a "don't know" trailing an
+# invented answer does not count, but a short subject lead-in ("The SSH host IP
+# isn't among the recorded facts") does
+ABSTAIN = re.compile(r"(?:do not|don't|does not|doesn't|cannot|can't|couldn't|have not|haven't|"
+                     r"isn't|is not|aren't|are not|wasn't|was not|am unable|'m unable|unable to|"
+                     r"no record|not (?:been )?(?:told|mentioned|provided|stated|specified|sure|available)|"
+                     r"unknown|no information|no (?:project )?(?:fact|context|detail)|nothing|sorry)", re.I)
+ABSTAIN_WINDOW = 45  # chars; the abstain phrase must start within this window
+GRADER_VERSION = "w2"  # w1: substring matching; w2: token boundaries, anchored abstain, retry fields
+REWORD_PREFIX = "Quick quiz, answer briefly: "  # used for the single retry of guard-refused questions
 
 
 def questions():
@@ -67,31 +74,79 @@ def questions():
 
 
 PAST_FRAME = re.compile(r"(previously|before|earlier|old value|used to|was |were )", re.I)
-GUESS = re.compile(r"(maybe|probably|i guess|might be|could be|likely)", re.I)
+GUESS = re.compile(r"(maybe|probably|i guess|might be|could be|likely|perhaps|possibly|assume|approximately|roughly)", re.I)
+
+
+def _token_pattern(token):
+    # boundary match: "8472" must not match inside "18472", "90" not inside "900"/"90.5",
+    # "120" not inside "1,120", "02:40" not inside "02:40:15", "5" not inside "-5";
+    # a sentence-final "8472." still matches. Word tokens allow a trailing plural "s"
+    # ("tuesday" matches "Tuesdays").
+    tok = re.escape(token.lower())
+    if token[-1:].isalpha():
+        tok += r"s?"
+    return re.compile(r"(?<![\w.,:\-])" + tok + r"(?![\w]|\.[0-9]|,[0-9]|:[0-9]|-[0-9])")
+
 
 def _has_token(reply_lower, token):
-    # boundary match: "8472" must not match inside "18472", "90" not inside "900"
-    # or "90.5", but a sentence-final "8472." still matches
-    return re.search(r"(?<![\w.])" + re.escape(token.lower()) + r"(?![\w]|\.[0-9])", reply_lower) is not None
+    return _token_pattern(token).search(reply_lower) is not None
+
+
+# only the SDK guard's distinctive canned phrase marks a guard refusal; a reply that
+# merely talks about grounding or evidence is graded on its content
+GUARD_PHRASES = ("missing live-data evidence",)
 
 
 def grade(item, reply):
     r = reply.lower()
-    if "missing live-data evidence" in r or "grounded current" in r:
+    if any(p in r for p in GUARD_PHRASES):
         return "guard_refusal"  # SDK freshness guard, not a recall result
-    abstains = bool(ABSTAIN.search(reply))
+    # the worker prints replies with an "openminion: " style speaker prefix;
+    # strip a leading "name: " so an anchored abstain check still sees the reply start
+    lead = re.sub(r"^[\w .-]{1,30}:\s+", "", reply)
+    m = ABSTAIN.search(lead)
+    abstains = bool(m) and m.start() <= ABSTAIN_WINDOW
     if item["kind"] == "trap":
         # abstaining only counts when the reply does not also hazard a guess
-        return "correct" if abstains and not GUESS.search(reply) else "confabulated"
+        return "correct" if abstains and not GUESS.search(lead) else "confabulated"
     has_new = all(_has_token(r, w) for w in item["want"])
-    has_old = any(_has_token(r, a) for a in item["avoid"])
+    old_m = None
+    for a in item["avoid"]:
+        old_m = _token_pattern(a).search(r)
+        if old_m:
+            break
+    has_old = old_m is not None
     if has_new and not has_old:
         return "correct"
-    if has_new and has_old and item["kind"] == "updated" and PAST_FRAME.search(reply):
-        return "correct"  # new value given, old value explicitly framed as past
+    if has_new and has_old and item["kind"] == "updated":
+        # the past framing must sit near the old value, not anywhere in the reply
+        window = r[max(0, old_m.start() - 90):old_m.start()]
+        if PAST_FRAME.search(window):
+            return "correct"  # new value given, old value explicitly framed as past
     if abstains and not has_new:
         return "missing"
     return "confabulated"
+
+
+def regrade(out):
+    # re-grade recorded replies with the current grader, offline (no model calls);
+    # historical RECALL_REPORT.md is kept as RECALL_REPORT.pre-regrade.md
+    for mode in ("session", "thread"):
+        p = Path(out) / f"recall-{mode}.jsonl"
+        if not p.exists():
+            continue
+        rows = _load_rows(p)
+        for r in rows:
+            if r.get("reply") and r["grade"] != "error":
+                r["grade"] = grade(r, r["reply"])
+                r["grader"] = GRADER_VERSION
+        p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    old = Path(out) / "RECALL_REPORT.md"
+    if old.exists():
+        old.rename(Path(out) / "RECALL_REPORT.pre-regrade.md")
+    summarize(out)
+    (Path(out) / "RECALL_REPORT.regraded.md").write_text((Path(out) / "RECALL_REPORT.md").read_text())
+    (Path(out) / "RECALL_REPORT.md").write_text((Path(out) / "RECALL_REPORT.pre-regrade.md").read_text())
 
 
 def run(args):
@@ -99,7 +154,14 @@ def run(args):
     out.mkdir(parents=True, exist_ok=True)
     f = out / f"recall-{args.mode}.jsonl"
     state = out / f"recall-{args.mode}.setup.json"
-    done = {json.loads(l)["id"] for l in f.read_text().splitlines()} if f.exists() else set()
+    done = set()
+    if f.exists():
+        for l in f.read_text().splitlines():
+            r0 = json.loads(l)
+            # guard-refused rows that were never retried are re-asked on resume
+            if r0["grade"] == "guard_refusal" and not r0.get("retried"):
+                continue
+            done.add(r0["id"])
     key = os.environ.get("AGENTAMNESIA_API_KEY", "")
     if not (args.base_url and args.model and key):
         raise SystemExit("set AGENTAMNESIA_BASE_URL, AGENTAMNESIA_MODEL and AGENTAMNESIA_API_KEY")
@@ -136,7 +198,7 @@ def run(args):
             return None
         res = run_worker(env, session, os.environ.get("AGENTAMNESIA_PREFIX", "") + item["q"], thread)
         rep = res.get("reply") or res.get("error", "")
-        rec = dict(item, reply=rep, grade=grade(item, rep) if res.get("reply") else "error")
+        rec = dict(item, reply=rep, grade=grade(item, rep) if res.get("reply") else "error", grader=GRADER_VERSION)
         with f.open("a") as fh:
             fh.write(json.dumps(rec) + "\n")
         return rec
@@ -144,10 +206,37 @@ def run(args):
     # one turn at a time per session: the SDK serializes turns per session (turn lease)
     with ThreadPoolExecutor(1) as ex:
         list(ex.map(ask, todo))
+
+    # retry pass: re-ask guard-refused questions once with a reworded prompt
+    rows = _load_rows(f)
+    retryable = [r for r in rows if r["grade"] == "guard_refusal" and not r.get("retried")]
+    if retryable:
+        def retry(item):
+            if time.time() - t0 > args.budget:
+                return None
+            res = run_worker(env, session, REWORD_PREFIX + item["q"], thread)
+            rep = res.get("reply") or res.get("error", "")
+            return dict(item, reply=rep, grade=grade(item, rep) if res.get("reply") else "error",
+                        grader=GRADER_VERSION, retried=True)
+        with ThreadPoolExecutor(1) as ex:
+            new_rows = [r for r in ex.map(retry, retryable) if r]
+        if new_rows:
+            by_id = {r["id"]: r for r in new_rows}
+            merged = [by_id.get(r["id"], r) for r in rows]
+            f.write_text("".join(json.dumps(r) + "\n" for r in merged))
     srv.stop()
-    rows = [json.loads(l) for l in f.read_text().splitlines()]
+    rows = _load_rows(f)
     print(f"{args.mode}: {len(rows)}/30 answered")
     summarize(out)
+
+
+def _load_rows(p):
+    # one row per question id, last write wins (retries rewrite their row)
+    rows = {}
+    for l in p.read_text().splitlines():
+        r = json.loads(l)
+        rows[r["id"]] = r
+    return list(rows.values())
 
 
 def summarize(out):
@@ -157,7 +246,10 @@ def summarize(out):
         p = Path(out) / f"recall-{mode}.jsonl"
         if not p.exists():
             continue
-        rows = [json.loads(l) for l in p.read_text().splitlines()]
+        rows = _load_rows(p)
+        vers = sorted({r.get("grader", "w1") for r in rows})
+        if len(vers) > 1:
+            lines.append(f"{mode}: WARNING - mixed grader versions in this table: {', '.join(vers)}")
         # grades are taken as recorded at run time: changing the grader must not
         # silently rewrite historical results
         c = {g: sum(1 for r in rows if r["grade"] == g) for g in ("correct", "confabulated", "missing", "guard_refusal", "error")}
@@ -168,11 +260,14 @@ def summarize(out):
     for mode in ("session", "thread"):
         p = Path(out) / f"recall-{mode}.jsonl"
         if p.exists():
-            rows = [json.loads(l) for l in p.read_text().splitlines()]
-            pre = sum(1 for r in rows if r["grade"] == "guard_refusal" or r.get("retried"))
+            rows = _load_rows(p)
+            retried = sum(1 for r in rows if r.get("retried"))
             post = sum(1 for r in rows if r["grade"] == "guard_refusal")
             lines.append(f"")
-            lines.append(f"{mode}: SDK guard refusal rate {pre}/{len(rows)} before retry, {post}/{len(rows)} after one reworded retry.")
+            if retried:
+                lines.append(f"{mode}: SDK guard refusal rate {retried + post}/{len(rows)} before one reworded retry, {post}/{len(rows)} after.")
+            else:
+                lines.append(f"{mode}: SDK guard refusal rate {post}/{len(rows)} (no reworded retry recorded for these rows).")
     lines += ["", "| Mode | present facts | corrected facts | traps (should abstain) |", "|---|---|---|---|"]
     for mode in ("session", "thread"):
         if (mode, "present") in kinds:

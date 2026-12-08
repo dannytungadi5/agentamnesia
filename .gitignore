@@ -4,6 +4,6 @@ __pycache__/
 venv/
 .env
 *.key
-out/*.setup.json
-out/recall-home.json
+out*/*.setup.json
+out*/recall-home.json
 video/

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -16,6 +17,11 @@ class CaptureServer:
     def __init__(self, mode: str = "stub", upstream: str | None = None, reply: str = "OK."):
         self.mode = mode
         self.upstream = (upstream or "").rstrip("/")
+        if mode == "forward":
+            host = urllib.parse.urlparse(self.upstream).hostname or ""
+            if self.upstream.startswith("http://") and host not in ("127.0.0.1", "localhost", "::1"):
+                raise ValueError(f"refusing plain-http upstream {self.upstream!r}: "
+                                 "API keys would be sent in cleartext")
         self.reply = reply
         self.requests: list[dict] = []
         self._lock = threading.Lock()

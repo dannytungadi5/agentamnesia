@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 from .capture import CaptureServer
 from .env import BIN, home_dir, make_home
@@ -45,7 +46,7 @@ def _db_rows(env, table):
     out = {}
     for p in home_dir(env).rglob("*.db"):
         try:
-            c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+            c = sqlite3.connect(f"file:{quote(str(p))}?mode=ro", uri=True)
             if c.execute("select 1 from sqlite_master where name=?", (table,)).fetchone():
                 out[str(p.relative_to(home_dir(env)))] = c.execute(f'select * from "{table}"').fetchall()
             c.close()

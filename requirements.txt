@@ -1,2 +1,2 @@
 openminion==0.1.25
-pytest
+pytest==9.2.0

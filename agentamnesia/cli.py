@@ -22,6 +22,9 @@ def main(argv=None):
     r.add_argument("--mode", choices=["session", "thread"], required=True)
     r.add_argument("--out", default="out")
     r.add_argument("--budget", type=int, default=90, help="seconds of work per invocation (resumable)")
+    r.add_argument("--regrade", action="store_true",
+                   help="offline only: re-grade recorded replies with the current grader, "
+                        "keeps the old report as RECALL_REPORT.pre-regrade.md")
     args = ap.parse_args(argv)
 
     if args.cmd == "audit":
@@ -33,7 +36,10 @@ def main(argv=None):
         print(report.save(res, mode, args.model if args.live else "stub (no model)", args.out))
     else:
         from . import recall
-        recall.run(args)
+        if getattr(args, "regrade", False):
+            recall.regrade(args.out)
+        else:
+            recall.run(args)
 
 
 if __name__ == "__main__":
