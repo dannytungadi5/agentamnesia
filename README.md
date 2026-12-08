@@ -11,7 +11,7 @@ All findings below reproduce on the released 0.1.25 except the `memctl` issue, w
 - `session_id` alone does not carry a conversation into a new process. Pass the `thread_id` from the previous result, or use CLI `--resume`. The SDK docs call `session_id` "session continuity", so this is mostly a documentation gap. It matches the behavior reported in issue #896.
 - With `thread_id`, original facts are recalled 9/10 (0/10 with `session_id` only) in the 0.1.24 run on deepseek-v4-flash. On 0.1.25 the same test gave thread 7/10 and session 0/10 via KelontongAI, thread 6/10 and session 0/10 via OpenRouter (see the 0.1.25 sections below).
 - Corrections verdict across 3 models (10 corrected-fact questions each, thread mode): the OLD value came back only on deepseek-v4-flash (6 of 10 answers, 0/10 correct). glm-5.3-flash: 2/10 correct, both new value, 8 guard refusals. kimi-k3: 3/10 correct, all new value, 3 confabulated, 1 missing, 3 provider errors. No model besides deepseek returned an old value, so "corrections ignored" is deepseek-specific on current evidence; the glm/kimi samples are small (2 and 3 usable answers).
-- The SDK freshness guard itself is a finding: it replaced plain recall answers with a canned "missing live-data evidence" refusal: 7/30 (session mode) and 6/30 (thread mode) on deepseek-v4-flash, 8/10 updated questions on glm-5.3-flash even after one reworded retry. The harness re-asks guard-refused questions once with a reworded prompt, reports the refusal rate before and after that retry, and keeps guard refusals as their own bucket.
+- The SDK freshness guard itself is a finding: it replaced plain recall answers with a canned "missing live-data evidence" refusal: 7/30 (session mode) and 6/30 (thread mode) on deepseek-v4-flash, 8/10 updated questions on glm-5.3-flash (a manual retry was tried in that 0.1.24 run, but the artifact records no retry). The harness re-asks guard-refused questions once with a reworded prompt, reports the refusal rate before and after that retry, and keeps guard refusals as their own bucket.
 - `memctl` was unusable on the released 0.1.24: it required a `memory.yaml` that no setup path generated, and there was no `memctl init`. Fixed in the released 0.1.25 (default-config fallback); kept as regression check P9, which now passes.
 - Auto-memory stores decision records, not user facts.
 - Already fixed in 0.1.24 and kept as regression checks: expiry on read and GC with timezone offsets (#824, #677). Duplicate inbound storage (reported as 5x) did not reproduce.
@@ -62,7 +62,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 
 | Criterion | Weight | Where |
 |---|---|---|
-| Functionality | 25% | audit + recall commands, 9 unit tests |
+| Functionality | 25% | audit, recall, regrade and watch commands, unit tests (run `python -m pytest -q tests`) |
 | SDK usage | 20% | Agent, run, thread_id, memory store, memctl |
 | Reproducibility and demo | 20% | one command audit, fixed questions, demo video |
 | Building-block findings | 25% | docs/BUILDING_BLOCKS_TESTED.md, docs/WHAT_WE_LEARNED.md |
@@ -98,7 +98,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Focus | memory + session continuity, deep | one probe per building block, broad | release triage + 6 runtime probes |
 | SDK version | 0.1.25 (pinned; findings filed against 0.1.24) | 0.1.8 (pinned) | 0.1.24 |
 | How it proves | capture server counts model requests containing the fact | redacted HTTP traces, issue drafts | live receipts + loopback fault probes |
-| Scored recall (30 questions, facts/corrections/traps) | yes, two modes, three models | no | no |
+| Scored recall (30 questions, facts/corrections/traps) | yes, two modes on deepseek-v4-flash; glm and kimi thread mode only, small samples | no | no |
 | Memory records (expiry, GC, memctl, scopes, auto-memory content) | yes | partially (memory block) | no |
 | session_id vs thread_id | yes (also covered by MinionProbe #324/#541 and Minionbench Ops) | yes | yes |
 | Upstream impact | 6 issues filed (#941, #943, #944, #950, #952, #954) + 7 PRs: #942 and #951 merged into dev, #946 closed after maintainer review, #945/#953/#955 open, docs PR #1041 open | 44 issues filed, 54 fix PRs merged | fix proposals in docs |

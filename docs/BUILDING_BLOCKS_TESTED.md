@@ -33,7 +33,7 @@ Live recall, 30 questions, each in a fresh process. Model 1 deepseek-v4-flash (f
 Facts: session only 0/10, thread 9/10. Later corrections: 0/10 in both routes. Traps (never stated): 9/10 abstain in both.
 Full per-probe output: `out/AUDIT_REPORT.md`, `out/RECALL_REPORT.md`, `out/*.jsonl`.
 
-Model 2 (glm-5.3-flash, thread route): present facts 7/10 correct (3 guard refusals); corrected facts 2 answered, both NEW value, 8 guard refusals (retry did not recover any).
+Model 2 (glm-5.3-flash, thread route): present facts 7/10 correct (3 guard refusals); corrected facts 2 answered, both NEW value, 8 guard refusals (a manual retry did not recover any; the artifact records no retry, see `out-glm2/RECALL_REPORT.md`).
 Model 3 (kimi-k3, thread route, paraphrased questions): corrected facts 3 correct (NEW value), 3 misformatted/abstaining, 1 missing, 3 SDK errors; no old values.
 Conclusion: corrections-ignored is deepseek-v4-flash specific. Guard refusal rates (before/after one reworded retry) are reported per run in out/RECALL_REPORT.md. Note: for the 0.1.24 runs above, the "reworded retry" numbers came from re-asking refused questions manually with a prompt prefix; since v1.2 the harness does this retry itself and marks the retried row (`retried: true`).
 
@@ -54,7 +54,7 @@ Deterministic audit re-run against the released `openminion==0.1.25` (now pinned
 | P9 memctl standard home | FAIL | **PASS (fix shipped in 0.1.25)** |
 | P10 memory scopes | INFO | INFO (unchanged) |
 
-Unit tests: 21 passing on 0.1.25 (includes the grader w2 boundary, abstain-window and past-framing cases).
+Unit tests: run `python -m pytest -q tests` (they cover the grader, the expected-status table, exit codes, the worker environment, preflight, `watch` and the capture server; CI runs them on every push). The count changes with each release, so it is not repeated here.
 
 Live-model recall on 0.1.25, deepseek-v4-flash via KelontongAI (2026-12-08, full 30-question run, both modes, artifacts in out-0.1.25-kelontongai/): session 9 correct / 4 confabulated / 15 missing / 2 guard refusals; thread 15 / 13 / 0 / 2. Present facts: session 0/10, thread 7/10. Corrected facts: 0/10 correct in both modes (old value returned). Traps: 9/10 (session) and 8/10 (thread) honest abstentions. Guard refusals: 2/30 both modes after one retry (vs 6-7/30 on the 0.1.24 OpenRouter run; refusal rate varies by provider route). The 0.1.24 findings reproduce on 0.1.25: session_id recall does not work, thread_id recall works, deepseek-v4-flash still returns corrected-away values. Real cost: 0.459 Coin (~Rp 138).
 

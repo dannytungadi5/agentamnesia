@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.10 (2026-12-08)
+- Docs only. Removed hard-coded unit-test counts (the README scoring table said 9 and `docs/BUILDING_BLOCKS_TESTED.md` said 21; the suite has 59 tests today) and point to `python -m pytest -q tests`.
+- glm-5.3-flash retry claim corrected. README, `docs/WHAT_WE_LEARNED.md` and `docs/BUILDING_BLOCKS_TESTED.md` said the refusals persisted "even after one reworded retry", but `out-glm/` and `out-glm2/` reports record no retry (it was tried by hand in the 0.1.24 run). The glm guard-refusal count is 11/20 (thread mode, 20 questions run), not 11/30.
+- Model-count wording: the comparison table and the scope note no longer say "three models" without qualification. deepseek-v4-flash has two modes on two providers; glm and kimi are thread mode only with small samples; Gemini produced no valid rows.
+- New `PROVENANCE.md` in `out/`, `out-glm/`, `out-glm2/`, `out-kimi/` and `out-gemini/`: SDK version, model, what the artifact does and does not record (provider route is not in the 0.1.24 rows), and that none of them were re-run on 0.1.25. Folder names are unchanged so existing links keep working.
+- 59 unit tests passing.
+
 ## v1.4.9 (2026-12-08)
 - README: each recall number now says which SDK version and provider it comes from (present-fact recall 9/10 is the 0.1.24 run; 0.1.25 gave thread 7/10 via KelontongAI and 6/10 via OpenRouter, session 0/10 on both). The guard-refusal comparison (2/30 vs 6-7/30 "after retry") is replaced by like-for-like 0.1.25 numbers (2/30 vs 0/30 per mode) and a note that the 0.1.24 run recorded no retry and differs in SDK and provider. One framing for session recall everywhere: `session_id` alone does not carry facts into a new process. Added a version-scope note: the audit and unit tests were re-run on 0.1.25, the `examples/` results are from 0.1.24.
 - `docs/BUILDING_BLOCKS_TESTED.md`: says what "re-verified on 0.1.25" covers.
