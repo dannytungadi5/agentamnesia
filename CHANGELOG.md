@@ -8,6 +8,7 @@
 - Capture server refuses plain-http upstreams case-insensitively; stale committed state files untracked (they held only /tmp paths).
 - Docs aligned: README guard numbers post-regrade, docs headers note the 0.1.25 pin, unit-test count updated. 21 unit tests passing.
 - Full 0.1.25 live recall on deepseek-v4-flash via KelontongAI (60/60 answered, 0 errors, ~Rp 138): core findings reproduce (session recall broken, thread recall works, corrections still ignored). Guard-refusal rate lower than the 0.1.24 OpenRouter route, so refusal rates are now documented as provider-dependent. Artifacts: out-0.1.25-kelontongai/.
+- Docs PR openminion#1040 opened upstream: clarifies the session_id resume doc gap behind issue #941.
 - New `agentamnesia watch`: re-runs the stub probes, appends REGRESSION_LOG.md, exits 1 on regressions and 2 when PyPI has a newer openminion; weekly GitHub Actions schedule runs it.
 
 
