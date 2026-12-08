@@ -1,5 +1,7 @@
 # Building blocks tested (OpenMinion 0.1.24, re-verified on 0.1.25)
 
+Re-verified on 0.1.25: the deterministic probes (P1-P10) and the 0.1.25 live recall runs. The `examples/` rows (cancel_event, reference-sqlite, Postgres) were recorded on 0.1.24; no 0.1.25 re-run is recorded.
+
 | Block | Result | Probe |
 |---|---|---|
 | `thread_id` continuity across processes | Works | P3 |

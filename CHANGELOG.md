@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.9 (2026-12-08)
+- README: each recall number now says which SDK version and provider it comes from (present-fact recall 9/10 is the 0.1.24 run; 0.1.25 gave thread 7/10 via KelontongAI and 6/10 via OpenRouter, session 0/10 on both). The guard-refusal comparison (2/30 vs 6-7/30 "after retry") is replaced by like-for-like 0.1.25 numbers (2/30 vs 0/30 per mode) and a note that the 0.1.24 run recorded no retry and differs in SDK and provider. One framing for session recall everywhere: `session_id` alone does not carry facts into a new process. Added a version-scope note: the audit and unit tests were re-run on 0.1.25, the `examples/` results are from 0.1.24.
+- `docs/BUILDING_BLOCKS_TESTED.md`: says what "re-verified on 0.1.25" covers.
+- README CI line shows `--require-hashes`.
+- CHANGELOG: v1.4.5 no longer says it "marks" the build-page text (it only prepared it); v1.4.4 carries a correction about `--require-hashes` in `audit.yml`.
+- Housekeeping: `agentamnesia.egg-info/` is no longer tracked and is ignored; package version `0.1.0` is now `1.4.9` in `pyproject.toml` and `agentamnesia/__init__.py`.
+- 59 unit tests passing.
+
 ## v1.4.8 (2026-12-08)
 - Baseline re-run: `out/audit.json` and `out/AUDIT_REPORT.md` were last written in v1.1 and carried no environment. Re-generated with `audit --out out` (Python 3.12.16, httpx 0.29.0, no proxy variables, openminion 0.1.25): statuses unchanged (6 PASS, 4 FAIL: P1, P2, P4, P5, 1 INFO). The report now has an Environment line and `audit.json` has `meta.environment`. The only other diff is the dict order in the P5 evidence line.
 - Tests for code that had none: `worker_env` (proxy variables and unlisted secrets removed, no bracketed IPv6 in NO_PROXY), `_flag_unusable` (worker crash and zero requests become ERROR, other probes untouched), `preflight` (clean run and a failing subprocess), and `watch.run` end to end (ok, status change, new SDK, no baseline, `--simulate-change` writes nothing, status-only `watch-last.json`). 11 new tests in `tests/test_env_and_probes.py`.
@@ -19,13 +27,13 @@
 - 41 unit tests passing.
 
 ## v1.4.5 (2026-12-08)
-- No code change. Marks the build-page text for the v1.4 line (watch mode, honest CI, reproducible audit, corrected README numbers, grader w3, hash-pinned dependencies).
+- No code change. Prepared the build-page text for the v1.4 line; submitting it is a separate step done outside the repo, so this entry does not mean the page was updated.
 
 ## v1.4.4 (2026-12-08)
 - `watch` robustness: a corrupt or malformed `out/audit.json` is treated as "no baseline" (exit 3, `NO BASELINE`) instead of a traceback; a PyPI lookup failure is recorded as `ok (pypi check failed)` and does not fail the run; if openminion is not installed, `watch` says so and exits 3. Unit tests for all three.
 - Grader w3: a trap reply that hedges a concrete value before abstaining ("Maybe vpn.corp.example.com, I don't know.") is a guess, graded confabulated; a hedge without a value ("Maybe it was never shared; I don't know.") still counts as an abstention. All committed recall runs were re-graded offline with w3: no grade changed in any run, so every published number stands.
 - Evidence folders `out-gemini`, `out-glm`, `out-glm2`, `out-kimi` had no grader field; they were re-graded (no grade changed), now carry `grader: w3`, and keep their old reports as `RECALL_REPORT.pre-regrade.md`. Every other committed run also records `grader: w3`.
-- `requirements.txt` is hash-pinned (openminion 0.1.25 and its full dependency set, all file hashes). Install with `pip install --require-hashes -r requirements.txt`; both workflows do.
+- `requirements.txt` is hash-pinned (openminion 0.1.25 and its full dependency set, all file hashes). Install with `pip install --require-hashes -r requirements.txt`. (Correction, v1.4.6: only `watch.yml` did this when v1.4.4 was released; `audit.yml` was changed in v1.4.6.)
 - Watch auto-commit: it only commits `REGRESSION_LOG.md` and `out/watch-last.json` (the job fails if anything else is staged), skips committing when there is no baseline or SDK, and `watch-last.json` now stores probe id and status only, no evidence text.
 - 32 unit tests passing.
 
