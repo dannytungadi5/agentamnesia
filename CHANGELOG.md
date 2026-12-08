@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.3 (2026-12-08)
+- README numbers checked against the artifacts in `out-0.1.25-*/RECALL_REPORT.md`. Corrected: via OpenRouter the corrected-fact score is 0/10 in thread mode but 2/10 in session mode (the text said 0/10 on both); traps abstained are 9/10 session and 8/10 thread via KelontongAI vs 5/10 and 1/10 via OpenRouter (the text gave ranges, 8-9/10 vs 1/10).
+- Recall report: guard refusals that were never retried are listed by question id and flagged as not recall results (the KelontongAI thread run has one, t08). The committed report was regenerated; its only change is that line.
+- README CI section says what a green run means: probe statuses match the expected table and pytest passes. It does not mean every probe is PASS.
+- Unit test for the unretried-refusal line. 28 unit tests passing.
+
 ## v1.4.2 (2026-12-08)
 - Reproducible across machines. A run on a machine with proxy variables set and `NO_PROXY` containing `[::1]` reported P3 and P7 as FAIL with 0 model requests. Cause: httpx 0.29 raises `InvalidURL: Invalid port ':1]'` on a bracketed IPv6 entry, so every SDK model call in the worker died before reaching the local capture server. It is an environment problem, not an SDK result.
   - The worker no longer inherits proxy variables (it only talks to the local stub) and gets `NO_PROXY=127.0.0.1,localhost,::1`. In a normal environment the results are unchanged; with the proxy and bracket variables set the audit now matches the baseline (6 PASS, 4 FAIL, 1 INFO).

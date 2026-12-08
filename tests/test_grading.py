@@ -191,3 +191,16 @@ def test_capture_refuses_uppercase_http():
         CaptureServer(mode="forward", upstream="http://example.com/v1")
     CaptureServer(mode="forward", upstream="https://example.com/v1")
     CaptureServer(mode="forward", upstream="http://127.0.0.1:8000/v1")
+
+
+def test_report_lists_unretried_guard_refusals(tmp_path):
+    import json
+    from agentamnesia.recall import summarize
+    rows = [
+        dict(id="p01", kind="present", grade="guard_refusal", retried=True, reply="x", grader="w2"),
+        dict(id="t08", kind="trap", grade="guard_refusal", reply="x", grader="w2"),
+    ]
+    (tmp_path / "recall-thread.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    summarize(str(tmp_path))
+    text = (tmp_path / "RECALL_REPORT.md").read_text()
+    assert "never retried (t08)" in text

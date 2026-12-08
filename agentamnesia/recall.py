@@ -291,6 +291,10 @@ def summarize(out):
                 lines.append(f"{mode}: SDK guard refusal rate {before}/{len(rows)} before one reworded retry, {post}/{len(rows)} after.")
             else:
                 lines.append(f"{mode}: SDK guard refusal rate {post}/{len(rows)} (no reworded retry recorded for these rows).")
+            loose = sorted(r["id"] for r in rows if r["grade"] == "guard_refusal" and not r.get("retried"))
+            if loose and retried:
+                lines.append(f"{mode}: {len(loose)} guard refusal(s) were never retried ({', '.join(loose)}); "
+                             "they are not recall results, so read the recall score with them left out.")
     lines += ["", "| Mode | present facts | corrected facts | traps (should abstain) |", "|---|---|---|---|"]
     for mode in ("session", "thread"):
         if (mode, "present") in kinds:

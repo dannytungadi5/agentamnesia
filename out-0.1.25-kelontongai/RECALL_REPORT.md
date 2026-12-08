@@ -8,6 +8,7 @@
 session: SDK guard refusal rate 2/30 before one reworded retry, 2/30 after.
 
 thread: SDK guard refusal rate 3/30 before one reworded retry, 2/30 after.
+thread: 1 guard refusal(s) were never retried (t08); they are not recall results, so read the recall score with them left out.
 
 | Mode | present facts | corrected facts | traps (should abstain) |
 |---|---|---|---|
