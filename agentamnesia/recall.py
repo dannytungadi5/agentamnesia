@@ -197,10 +197,26 @@ def run(args):
     if only:
         todo = [q for q in todo if q["kind"] in only.split(",")]
 
+    def call(prompt):
+        # the SDK keeps a per-session turn lease; a crashed or guard-refused turn
+        # can leave it held for ~25s, so wait out "active turn" busy errors
+        res = run_worker(env, session, prompt, thread)
+        for _ in range(3):
+            err = res.get("error") or ""
+            if "active turn" not in err:
+                break
+            m = re.search(r"retry after (\d+)s", err)
+            wait = int(m.group(1)) + 3 if m else 28
+            if time.time() - t0 + wait > args.budget:
+                break
+            time.sleep(wait)
+            res = run_worker(env, session, prompt, thread)
+        return res
+
     def ask(item):
         if time.time() - t0 > args.budget:
             return None
-        res = run_worker(env, session, os.environ.get("AGENTAMNESIA_PREFIX", "") + item["q"], thread)
+        res = call(os.environ.get("AGENTAMNESIA_PREFIX", "") + item["q"])
         rep = res.get("reply") or res.get("error", "")
         rec = dict(item, reply=rep, grade=grade(item, rep) if res.get("reply") else "error", grader=GRADER_VERSION)
         with f.open("a") as fh:
@@ -219,7 +235,7 @@ def run(args):
             if time.time() - t0 > args.budget:
                 return None
             prompt = os.environ.get("AGENTAMNESIA_PREFIX", "") + REWORD_PREFIX + item["q"]
-            res = run_worker(env, session, prompt, thread)
+            res = call(prompt)
             rep = res.get("reply") or res.get("error", "")
             # keep the original refusal for later inspection/regrade
             return dict(item, reply=rep, grade=grade(item, rep) if res.get("reply") else "error",
