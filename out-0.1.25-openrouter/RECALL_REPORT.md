@@ -2,7 +2,7 @@
 
 | Mode | Correct | Confabulated | Missing | SDK guard refusal | Error |
 |---|---|---|---|---|---|
-| session (30 answered) | 7 | 16 | 5 | 0 | 2 |
+| session (28 answered, 2 error) | 7 | 16 | 5 | 0 | 2 |
 | thread (30 answered) | 7 | 20 | 3 | 0 | 0 |
 
 session: SDK guard refusal rate 0/30 (no reworded retry recorded for these rows).

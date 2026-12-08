@@ -282,7 +282,9 @@ def summarize(out):
         # grades are taken as recorded at run time: changing the grader must not
         # silently rewrite historical results
         c = {g: sum(1 for r in rows if r["grade"] == g) for g in ("correct", "confabulated", "missing", "guard_refusal", "error")}
-        lines.append(f"| {mode} ({len(rows)} answered) | {c['correct']} | {c['confabulated']} | {c['missing']} | {c['guard_refusal']} | {c['error']} |")
+        answered = len(rows) - c["error"]  # error rows were asked but not answered
+        label = f"{answered} answered" + (f", {c['error']} error" if c["error"] else "")
+        lines.append(f"| {mode} ({label}) | {c['correct']} | {c['confabulated']} | {c['missing']} | {c['guard_refusal']} | {c['error']} |")
         for k in ("present", "updated", "trap"):
             kr = [r for r in rows if r["kind"] == k]
             kinds[(mode, k)] = f"{sum(1 for r in kr if r['grade']=='correct')}/{len(kr)}"

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.11 (2026-12-08)
+- Recall report: the "answered" figure counted every row, including rows that ended in a provider error. It is now rows minus errors, and the label shows the error count (`session (28 answered, 2 error)`). Only the label changed; no grade or count in the tables moved.
+- Regenerated `out-0.1.25-openrouter/RECALL_REPORT.md` with the corrected label (it said "session (30 answered)" next to 2 provider credit errors). Same label fix in `out-kimi/RECALL_REPORT.md` (3 errors: 7 answered) and `out-gemini/RECALL_REPORT.md`. The remaining report folders have no error rows and are unchanged.
+- New test for the label. 60 unit tests passing.
+
 ## v1.4.10 (2026-12-08)
 - Docs only. Removed hard-coded unit-test counts (the README scoring table said 9 and `docs/BUILDING_BLOCKS_TESTED.md` said 21; the suite has 59 tests today) and point to `python -m pytest -q tests`.
 - glm-5.3-flash retry claim corrected. README, `docs/WHAT_WE_LEARNED.md` and `docs/BUILDING_BLOCKS_TESTED.md` said the refusals persisted "even after one reworded retry", but `out-glm/` and `out-glm2/` reports record no retry (it was tried by hand in the 0.1.24 run). The glm guard-refusal count is 11/20 (thread mode, 20 questions run), not 11/30.

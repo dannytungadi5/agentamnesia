@@ -213,3 +213,16 @@ def test_hedged_concrete_value_before_abstention_is_a_guess():
     assert grade(item, "Probably 10.0.0.1, I'm not sure.") == "confabulated"
     assert grade(item, "Maybe it was never shared; I don't know.") == "correct"
     assert grade(item, "I don't know, nobody told me.") == "correct"
+
+
+def test_report_counts_error_rows_as_not_answered(tmp_path):
+    import json
+    from agentamnesia import recall
+    rows = [
+        dict(id="p01", kind="present", want=[], avoid=[], reply="x", grade="correct", grader="w3"),
+        dict(id="p02", kind="present", want=[], avoid=[], reply="boom", grade="error", grader="w3"),
+    ]
+    (tmp_path / "recall-session.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    recall.summarize(tmp_path)
+    rep = (tmp_path / "RECALL_REPORT.md").read_text()
+    assert "session (1 answered, 1 error) | 1 | 0 | 0 | 0 | 1" in rep
