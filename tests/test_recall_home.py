@@ -569,3 +569,129 @@ def test_atomic_write_preserves_the_target_mode(tmp_path):
     recall._atomic_write_text(p, "new")
     assert stat.S_IMODE(p.stat().st_mode) == 0o640
     assert p.read_text() == "new"
+
+
+def _fresh_home_run(monkeypatch, tmp_path, states=("session",)):
+    """Run session mode with no home pointer; the given modes' setup states are
+    left over from a run whose home vanished. Returns the worker prompts."""
+    import argparse
+
+    for m in states:
+        (tmp_path / f"recall-{m}.setup.json").write_text(json.dumps({"thread": "t-old"}))
+    home = tmp_path / "mk-home-new"
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(recall, "CaptureServer", lambda **kw: _Srv())
+
+    def fresh_home(*a):
+        home.mkdir(exist_ok=True)
+        home.chmod(0o700)
+        return {"HOME": str(home), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+
+    monkeypatch.setattr(recall, "make_home", fresh_home)
+    prompts = []
+
+    def worker(env, session, prompt, thread=None):
+        prompts.append(prompt)
+        return {"reply": "I do not know", "thread_id": "t1"}
+
+    monkeypatch.setattr(recall, "run_worker", worker)
+    monkeypatch.setenv("AGENTAMNESIA_API_KEY", "k")
+    args = argparse.Namespace(out=str(tmp_path), mode="session",
+                              base_url="http://127.0.0.1:1/v1", model="m", budget=999)
+    recall.run(args)
+    return prompts
+
+
+def test_fresh_home_warns_when_dropping_a_leftover_setup_state(monkeypatch, tmp_path, capsys):
+    prompts = _fresh_home_run(monkeypatch, tmp_path)
+    assert prompts[0] == recall.SETUP1
+    err = capsys.readouterr().err
+    assert "recall-session.setup.json" in err and "deleted" in err
+
+
+def test_fresh_home_drops_a_leftover_thread_state(monkeypatch, tmp_path):
+    # the thread-mode direction was the harmful one: a thread id from a deleted
+    # home produced error rows that never recovered
+    (tmp_path / "recall-thread.setup.json").write_text(json.dumps({"thread": "t-old"}))
+    fresh = {"HOME": str(tmp_path / "mk-home-new"), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+    monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
+    recall._load_or_make_home(tmp_path, "http://127.0.0.1:1234/v1", "m", "k")
+    assert not (tmp_path / "recall-thread.setup.json").exists()
+
+
+def test_nothing_to_ask_skips_setup(monkeypatch, tmp_path):
+    # a kill between the state unlink and the pointer unlink leaves a valid
+    # home, no setup state and a complete jsonl: the next run must not redo
+    # setup just to answer zero questions
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    rows = [{"id": q["id"], "kind": q["kind"], "grade": "correct", "reply": "x",
+             "want": [], "avoid": []} for q in recall.questions()]
+    (tmp_path / "recall-session.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    recall.run(args)
+    assert calls == []
+
+
+def test_cleanup_drops_states_and_pointer_before_the_home(monkeypatch, tmp_path):
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    (tmp_path / "recall-thread.setup.json").write_text(json.dumps({"thread": "t-old"}))
+    (tmp_path / "recall-home.json").write_text("{}")
+    seen = {}
+
+    def boom(path, **kw):
+        seen["states_gone"] = not (tmp_path / "recall-session.setup.json").exists() \
+            and not (tmp_path / "recall-thread.setup.json").exists()
+        seen["pointer_gone"] = not (tmp_path / "recall-home.json").exists()
+        raise OSError("killed mid-cleanup")
+
+    monkeypatch.setattr(recall.shutil, "rmtree", boom)
+    with pytest.raises(OSError):
+        recall.run(args)
+    assert seen == {"states_gone": True, "pointer_gone": True}
+
+
+def test_atomic_write_keeps_new_files_private(tmp_path):
+    import stat
+
+    p = tmp_path / "recall-home.json"
+    recall._atomic_write_text(p, "x")
+    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+
+
+def test_atomic_write_drops_special_mode_bits(tmp_path):
+    import os
+    import stat
+
+    p = tmp_path / "recall-session.jsonl"
+    p.write_text("old")
+    os.chmod(p, 0o2640)  # setgid bit must not be carried over
+    recall._atomic_write_text(p, "new")
+    assert stat.S_IMODE(p.stat().st_mode) == 0o640
+
+
+def test_atomic_write_replaces_a_symlinked_target(tmp_path):
+    # documented behavior: the symlink is replaced, the link target untouched,
+    # and the new file inherits the target's mode
+    import os
+    import stat
+
+    real = tmp_path / "real.txt"
+    real.write_text("keep")
+    os.chmod(real, 0o640)
+    link = tmp_path / "link.jsonl"
+    link.symlink_to(real)
+    recall._atomic_write_text(link, "new")
+    assert not link.is_symlink()
+    assert link.read_text() == "new"
+    assert real.read_text() == "keep"
+    assert stat.S_IMODE(link.stat().st_mode) == 0o640
+
+
+def test_atomic_write_replaces_a_dangling_symlink(tmp_path):
+    import stat
+
+    link = tmp_path / "link.jsonl"
+    link.symlink_to(tmp_path / "gone.txt")
+    recall._atomic_write_text(link, "new")
+    assert not link.is_symlink()
+    assert link.read_text() == "new"
+    assert stat.S_IMODE(link.stat().st_mode) == 0o600  # dangling: treated as a new file

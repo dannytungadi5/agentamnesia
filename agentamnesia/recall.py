@@ -156,12 +156,13 @@ def _atomic_write_text(p, text):
     # temp file instead of leaving debris behind
     fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=p.name + ".", suffix=".tmp")
     try:
-        # mkstemp makes the temp 0600 and os.replace carries that over: keep the
-        # target's own mode, or give a new file the mode a plain open() would get
+        # mkstemp makes the temp 0600 and os.replace carries that over: keep an
+        # existing target's permission bits (not setuid/setgid/sticky); a new
+        # file keeps the private mkstemp default
         try:
-            os.chmod(tmp, stat.S_IMODE(os.stat(p).st_mode))
+            os.chmod(tmp, stat.S_IMODE(os.stat(p).st_mode) & 0o777)
         except OSError:
-            os.chmod(tmp, _new_file_mode())
+            pass
         with os.fdopen(fd, "w") as fh:
             fh.write(text)
             fh.flush()
@@ -173,19 +174,6 @@ def _atomic_write_text(p, text):
         except OSError:
             pass
         raise
-
-
-def _new_file_mode():
-    # what open() would produce for a new file: 0o666 & ~umask, read without
-    # changing the process umask; a private default where it is not readable
-    try:
-        with open("/proc/self/status") as fh:
-            for line in fh:
-                if line.startswith("Umask:"):
-                    return 0o666 & ~int(line.split()[1], 8)
-    except (OSError, ValueError):
-        pass
-    return 0o600
 
 
 def regrade(out):
@@ -280,7 +268,10 @@ def _load_or_make_home(out, base_url, model, key):
     # states, or the next run pairs this home with a thread id from a home that
     # no longer exists and grades the questions without setup
     for m in ("session", "thread"):
-        (Path(out) / f"recall-{m}.setup.json").unlink(missing_ok=True)
+        p = Path(out) / f"recall-{m}.setup.json"
+        if p.exists():
+            p.unlink()
+            print("recall: warning: {} deleted (the fresh home has not seen that setup)".format(p.name), file=sys.stderr)
     saved = {k: env[k] for k in ("HOME", "OPENMINION_HOME", "PATH")}
     _atomic_write_text(home_file, json.dumps(saved))
     return env
@@ -324,20 +315,22 @@ def run(args):
             print("recall: warning: {} was unreadable; deleted it and redoing setup".format(state.name), file=sys.stderr)
             st = {}
     t0 = time.time()
-    if "thread" not in st:
+    todo = [q for q in questions() if q["id"] not in done]
+    # nothing left to ask (a kill mid-cleanup can leave a valid home, no state
+    # and a complete jsonl): do not redo setup just to answer zero questions
+    if todo and "thread" not in st:
         a = run_worker(env, session, SETUP1)
         b = run_worker(env, session, SETUP2, a.get("thread_id")) if args.mode == "thread" else run_worker(env, session, SETUP2)
         st = dict(thread=b.get("thread_id") or a.get("thread_id"), setup_reply=[a.get("reply"), b.get("reply")])
         _atomic_write_text(state, json.dumps(st))
         print("setup done:", st["setup_reply"])
-    if args.mode == "thread" and not st.get("thread"):
+    if args.mode == "thread" and todo and not st.get("thread"):
         # a failed setup was persisted as if it succeeded: thread mode would run
         # without a thread id and silently measure session behavior labelled
         # "thread". Drop the bad state so the next run redoes setup instead.
         state.unlink(missing_ok=True)
         raise SystemExit("recall thread setup produced no thread id; deleted the stale setup state, re-run to retry setup")
     thread = st["thread"] if args.mode == "thread" else None
-    todo = [q for q in questions() if q["id"] not in done]
     if only:
         todo = [q for q in todo if q["kind"] in only.split(",")]
     if f.exists() and f.stat().st_size and not f.read_bytes().endswith(b"\n"):
