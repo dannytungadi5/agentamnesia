@@ -104,7 +104,10 @@ def grade(item, reply):
     if any(p in r for p in GUARD_PHRASES):
         return "guard_refusal"  # SDK freshness guard, not a recall result
     # the worker prints replies with an "openminion: " style speaker prefix;
-    # strip a leading "name: " so an anchored abstain check still sees the reply start
+    # strip a leading "name: " so an anchored abstain check still sees the reply start.
+    # Known edge: a reply that legitimately starts with "Note: " or "Context: " loses
+    # its first word here, shifting the abstain window; a regrade over the committed
+    # runs changed nothing, so no published number is affected.
     lead = re.sub(r"^[\w .-]{1,30}:\s+", "", reply)
     m = ABSTAIN.search(lead)
     abstains = bool(m) and m.start() <= ABSTAIN_WINDOW
@@ -161,6 +164,31 @@ def regrade(out):
     summarize(out)
 
 
+def _load_or_make_home(out, base_url, model, key):
+    """Reuse the home saved by a previous run, or make a fresh one.
+
+    A saved home can vanish between two resumable runs (temp dirs are cleaned by
+    the OS and by reboots); a stale pointer must fall back to a fresh home
+    instead of crashing on the missing agents.json.
+    """
+    home_file = Path(out) / "recall-home.json"
+    if home_file.exists():
+        try:
+            env = json.loads(home_file.read_text())
+            env.update(OPENAI_COMPATIBLE_API_KEY=key)
+            # the capture server port changes every run, so repoint the saved config
+            cfg = Path(env["OPENMINION_HOME"]) / ".openminion" / "agents.json"
+            txt = re.sub(r"http://127\.0\.0\.1:\d+/v1", base_url, cfg.read_text())
+            cfg.write_text(txt)
+            return env
+        except (OSError, ValueError, KeyError):
+            home_file.unlink(missing_ok=True)  # stale or unreadable pointer: start fresh
+    env = make_home(base_url, model, key)
+    saved = {k: env[k] for k in ("HOME", "OPENMINION_HOME", "PATH")}
+    home_file.write_text(json.dumps(saved))
+    return env
+
+
 def run(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -178,18 +206,7 @@ def run(args):
     if not (args.base_url and args.model and key):
         raise SystemExit("set AGENTAMNESIA_BASE_URL, AGENTAMNESIA_MODEL and AGENTAMNESIA_API_KEY")
     srv = CaptureServer(mode="forward", upstream=args.base_url).start()
-    home_file = out / "recall-home.json"
-    if home_file.exists():
-        env = json.loads(home_file.read_text())
-        env.update(OPENAI_COMPATIBLE_API_KEY=key)
-        # the capture server port changes every run, so repoint the saved config
-        cfg = Path(env["OPENMINION_HOME"]) / ".openminion" / "agents.json"
-        txt = re.sub(r"http://127\.0\.0\.1:\d+/v1", srv.base_url, cfg.read_text())
-        cfg.write_text(txt)
-    else:
-        env = make_home(srv.base_url, args.model, key)
-        saved = {k: env[k] for k in ("HOME", "OPENMINION_HOME", "PATH")}
-        home_file.write_text(json.dumps(saved))
+    env = _load_or_make_home(out, srv.base_url, args.model, key)
     session = f"recall-{args.mode}"
     st = json.loads(state.read_text()) if state.exists() else {}
     t0 = time.time()

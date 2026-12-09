@@ -56,6 +56,14 @@ def _safe_path(path: str) -> str | None:
 
 
 def _check_upstream(upstream: str) -> None:
+    """Refuse upstreams that would leak API keys or reach link-local services.
+
+    Residual risk, accepted and documented: the link-local check only fires for a
+    literal IP host. A hostname that resolves to 169.254.0.0/16, or a DNS answer
+    that changes between this check and the connect, is not resolved here. Other
+    special ranges (RFC1918, 100.64.0.0/10) are allowed over https: the upstream
+    is the operator's own setting and the capture server only listens on 127.0.0.1.
+    """
     u = urllib.parse.urlparse(upstream)
     host = u.hostname or ""
     if u.username or u.password:
@@ -122,7 +130,9 @@ class CaptureServer:
                 try:
                     body = json.loads(raw)
                 except Exception:
-                    body = {}
+                    # keep the raw bytes visible to count_mentions instead of
+                    # recording an empty dict for a body that did go upstream
+                    body = {"_unparsed_body": raw[:500].decode("utf-8", "replace")}
                 if outer.mode == "forward":
                     path = _safe_path(self.path)
                     if path is None:  # refuse before recording anything

@@ -65,6 +65,10 @@ def _semver_key(v):
     """Sort key for versions like 0.1.25 or 0.1.26rc1: a pre-release sorts below its release."""
     m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?$", (v or "").strip())
     if not m:
+        # anything outside X.Y.Z[a|b|rcN] (e.g. 0.1.26.post1) sorts below every
+        # release, so it could never trigger exit 2; say so instead of failing silent
+        print("watch: warning: cannot parse version {!r} as X.Y.Z[a|b|rcN]; "
+              "treating it as older than any release".format(v), file=sys.stderr)
         return (-1, -1, -1, -1, -1)
     major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
     if m.group(4) is None:
@@ -85,6 +89,11 @@ def load_baseline(out_dir="out"):
 
 
 def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
+    # a usage error fails fast: validate the simulate id before any probe runs
+    if simulate and simulate not in expected.EXPECTED:
+        print("--simulate-change: unknown probe id {} (known: {})".format(
+            simulate, ", ".join(sorted(expected.EXPECTED))), file=sys.stderr)
+        return EXIT_USAGE
     installed = installed_version()
     if installed is None:
         print("openminion is not installed in this environment: nothing to probe "
@@ -98,10 +107,6 @@ def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
         return EXIT_PREFLIGHT
     baseline = load_baseline(out_dir)
     if simulate:
-        if simulate not in {r["id"] for r in res}:
-            print("--simulate-change: unknown probe id {} (known: {})".format(
-                simulate, ", ".join(sorted(r["id"] for r in res))), file=sys.stderr)
-            return EXIT_USAGE
         for r in res:
             if r["id"] == simulate:
                 r["status"] = "PASS" if r["status"] != "PASS" else "FAIL"

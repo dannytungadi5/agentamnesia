@@ -64,6 +64,39 @@ def test_preflight_reports_a_failing_subprocess(monkeypatch):
     assert msg and "InvalidURL" in msg
 
 
+def test_run_all_stops_spawned_daemons_and_sweeps_home_skeletons(monkeypatch, tmp_path):
+    # daemons spawned during the run are stopped at the end (never a daemon that
+    # was already running), then the home skeletons are swept once more
+    events = []
+    monkeypatch.setattr(probes, "preflight", lambda: None)
+    monkeypatch.setattr(probes, "PROBES",
+                        [lambda srv, env: probes.result("PX", "t", "", "", "PASS")])
+
+    class _FakeSrv:
+        base_url = "http://127.0.0.1:1/v1"
+        total = 1
+        requests = []
+        def start(self): return self
+        def stop(self): pass
+        def clear(self): pass
+        def count_mentions(self, n): return 0
+
+    home = tmp_path / "h"
+    home.mkdir()
+    monkeypatch.setattr(probes, "CaptureServer", lambda **k: _FakeSrv())
+    monkeypatch.setattr(probes, "make_home",
+                        lambda *a, **k: {"HOME": str(home), "OPENMINION_HOME": str(home / "om")})
+    pid_snapshots = iter([{1}, {1, 2}])  # daemon 1 pre-existed; daemon 2 spawned during the run
+    monkeypatch.setattr(probes, "_daemon_pids", lambda: next(pid_snapshots))
+    monkeypatch.setattr(probes, "_stop_daemons", lambda pids: events.append(("stop", sorted(pids))))
+    monkeypatch.setattr(probes.shutil, "rmtree", lambda p, **k: events.append(("rmtree", p)))
+    out = probes.run_all(log=lambda *a: None)
+    assert out[0]["status"] == "PASS"
+    assert events == [("rmtree", str(home)),   # per-probe cleanup
+                      ("stop", [2]),           # only the daemon spawned during the run
+                      ("rmtree", str(home))]   # skeleton sweep after the stop
+
+
 def _results(**over):
     base = dict(expected.EXPECTED)
     base.update(over)

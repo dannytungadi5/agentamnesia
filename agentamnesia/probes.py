@@ -33,7 +33,9 @@ def run_worker(env, session, message, thread=None, message2=None):
     cmd = [sys.executable, "-m", "agentamnesia.worker", session, message, thread or "-"]
     if message2:
         cmd.append(message2)
-    r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=180)
+    # one worker can run two turns of up to 100 s each (P2), plus SDK setup: keep
+    # the outer timeout above 2x100 s so a slow live run is not cut mid-turn
+    r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=240)
     stderr_tail = (r.stderr or "").strip()[-400:]
     for line in r.stdout.splitlines():
         if line.startswith("MKJSON "):
@@ -287,6 +289,38 @@ def _flag_unusable(r, srv):
     return r
 
 
+def _daemon_pids():
+    """PIDs of live `openminion daemon serve` processes (best effort, cleanup only)."""
+    import psutil  # SDK dependency (its daemon_stop uses it); not declared separately
+    pids = set()
+    try:
+        for p in psutil.process_iter(["cmdline"]):
+            try:
+                cl = [str(c) for c in (p.info.get("cmdline") or [])]
+            except psutil.Error:
+                continue
+            if "serve" in cl and any("openminion.daemon" in c for c in cl):
+                pids.add(p.pid)
+    except psutil.Error:
+        pass
+    return pids
+
+
+def _stop_daemons(pids):
+    """Terminate the given daemon PIDs, best effort. Never fails the probe run."""
+    import psutil
+    for pid in pids:
+        try:
+            psutil.Process(pid).terminate()
+        except psutil.Error:
+            pass
+    for pid in pids:
+        try:
+            psutil.Process(pid).wait(timeout=10)
+        except psutil.Error:
+            pass
+
+
 class PreflightFailed(RuntimeError):
     """The environment cannot run the probes (no probe was run). Not a probe result."""
 
@@ -327,22 +361,35 @@ def run_all(mode="stub", base_url=None, model="stub-model", api_key="dummy", log
     problem = preflight()
     if problem:
         raise PreflightFailed("preflight failed, no probe was run: " + problem + "\n" + preflight_hint(problem))
-    out = []
-    for fn in PROBES:
-        srv = CaptureServer(mode=mode, upstream=base_url).start()
-        WORKER_LOG.clear()
-        env = None
-        try:
-            env = make_home(srv.base_url, model, api_key)
-            r = fn(srv, env)
-            r = _flag_unusable(r, srv)
-        except Exception as e:  # keep going, record the failure honestly
-            r = result(fn.__name__, fn.__doc__ or fn.__name__, "", f"probe crashed: {type(e).__name__}: {e}", "ERROR")
-        finally:
-            srv.stop()
-            if env:  # the per-probe home is single-use; do not leave it in the temp dir
-                shutil.rmtree(env["HOME"], ignore_errors=True)
-        for item in (r if isinstance(r, list) else [r]):
-            log(f"[{item['status']:5}] {item['id']:4} {item['title']}")
-            out.append(item)
+    out, homes = [], []
+    daemons_before = _daemon_pids()
+    try:
+        for fn in PROBES:
+            srv = CaptureServer(mode=mode, upstream=base_url).start()
+            WORKER_LOG.clear()
+            env = None
+            try:
+                env = make_home(srv.base_url, model, api_key)
+                r = fn(srv, env)
+                r = _flag_unusable(r, srv)
+            except Exception as e:  # keep going, record the failure honestly
+                r = result(fn.__name__, fn.__doc__ or fn.__name__, "", f"probe crashed: {type(e).__name__}: {e}", "ERROR")
+            finally:
+                srv.stop()
+                if env:  # the per-probe home is single-use; do not leave it in the temp dir
+                    homes.append(env["HOME"])
+                    shutil.rmtree(env["HOME"], ignore_errors=True)
+            for item in (r if isinstance(r, list) else [r]):
+                log(f"[{item['status']:5}] {item['id']:4} {item['title']}")
+                out.append(item)
+    finally:
+        # The SDK auto-starts `openminion daemon serve` (port 18789) on the first Agent
+        # use and never stops it; one daemon serves every probe of the run. Left running
+        # after the per-probe cleanup removed its home, it re-creates one empty home
+        # skeleton (~300 KB) under its configured path the next time a worker connects
+        # through it. Stop daemons spawned during this run (never a daemon that was
+        # already running) and sweep the skeletons their cleanup could not remove.
+        _stop_daemons(_daemon_pids() - daemons_before)
+        for h in homes:
+            shutil.rmtree(h, ignore_errors=True)
     return out

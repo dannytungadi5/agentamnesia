@@ -257,3 +257,16 @@ def test_stalled_body_read_is_dropped(servers, monkeypatch):
     c.close()
     code, _ = _post(cap)  # the server still answers the next request
     assert code == 200
+
+
+def test_non_json_body_is_recorded_as_unparsed_marker(servers):
+    cap = CaptureServer("stub").start(); servers.append(cap)
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", cap.port, timeout=10)
+    payload = b"not-json{"
+    c.request("POST", "/v1/chat/completions", body=payload,
+              headers={"content-type": "application/json", "content-length": str(len(payload))})
+    assert c.getresponse().status == 200
+    c.close()
+    assert cap.requests == [{"_unparsed_body": "not-json{"}]
+    assert cap.count_mentions("not-json") == 1

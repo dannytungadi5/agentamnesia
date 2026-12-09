@@ -55,6 +55,26 @@ def test_watch_preflight_failure_exits_4_and_writes_nothing(monkeypatch, tmp_pat
     assert not (tmp_path / "watch-last.json").exists()
 
 
+def test_watch_unknown_simulate_id_validates_before_probe_run(monkeypatch, tmp_path, capsys):
+    # a usage error must fail fast: no probe run, no preflight, no network
+    def boom(**k):
+        raise AssertionError("run_all must not run for an unknown simulate id")
+    monkeypatch.setattr(probes, "run_all", boom)
+    monkeypatch.setattr(watch, "installed_version", lambda: None)  # would exit 4 if reached
+    code = watch.run(out_dir=str(tmp_path), log_path=str(tmp_path / "L.md"), simulate="P999")
+    assert code == exitcodes.EXIT_USAGE
+    assert "unknown probe id P999" in capsys.readouterr().err
+    assert not (tmp_path / "L.md").exists()
+
+
+def test_semver_key_warns_on_unparseable_version(capsys):
+    assert watch._semver_key("0.1.26.post1") == (-1, -1, -1, -1, -1)
+    assert "cannot parse version" in capsys.readouterr().err
+    # strict shapes still order correctly: a pre-release sorts below its release
+    assert watch._semver_key("0.1.26rc1") < watch._semver_key("0.1.26")
+    assert watch._semver_key("0.1.26") < watch._semver_key("0.1.27")
+
+
 def test_watch_unexpected_error_exits_5(monkeypatch, tmp_path):
     def boom(**k):
         raise ValueError("boom")
