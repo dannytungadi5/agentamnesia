@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.4.20 (2026-12-09)
+Hardening and edge cases in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
+- `recall`: a saved `recall-home.json` is now trusted for its two paths only. `OPENMINION_HOME` must be `<HOME>/om`, and the worker environment is rebuilt from the allowlist instead of taken from the file (extra keys and a custom `PATH` in the file are ignored). A pointer that fails either check is treated as stale. Before, a crafted pointer could make a run rewrite the base URL in an OpenMinion config outside the harness home.
+- `recall`: rows graded `error` (the endpoint failed) no longer count as answered. A run where the endpoint was down used to report `30/30 answered`, delete its home and pointer, and ask nothing on resume. Error rows are now asked again on resume, the count excludes them, and the home is only removed once all 30 questions have a non-error row. The committed evidence folders (`out-*`) hold error rows on purpose and are not meant to be resumed.
+- `recall`: a `recall-<mode>.jsonl` whose last line was cut short without a newline (a kill mid-write) swallowed the next answer, which was appended onto the torn line. The torn line is now ended first.
+- `recall`: `AGENTAMNESIA_ONLY` naming no known question kind crashed with `FileNotFoundError` after the setup turns. It now exits before any model call with the known kinds listed, and a missing results file reads as empty.
+- Docs: `docs/HUNT_NOTES.md` section title made neutral.
+- 8 new test cases. 137 unit tests passing.
+
 ## v1.4.19 (2026-12-09)
 Fixes a regression in v1.4.18: the `recall` command crashed on its first question. Do not use v1.4.18 for `recall`; `audit` and `watch` were not affected. The committed results (audit baseline, expected table, recall data) are unchanged.
 - `recall` (regression, v1.4.18): the resume-pass change named a local variable `grade`, which shadowed the grading function. A fresh run died with a `NameError` on the first question and a resume with a `TypeError`. The variable is gone, and the tests now run the whole ask pass (fresh run, resume, retry, completed run) with a stub worker; v1.4.18 had no test past setup.
@@ -7,7 +16,7 @@ Fixes a regression in v1.4.18: the `recall` command crashed on its first questio
 - `recall`: a run that answered all 30 questions ended with a `NameError` (`home_file`) in its cleanup, so the home was kept and the exit code was non-zero. The cleanup now runs and the run exits cleanly (present since v1.4.15).
 - `recall`: a saved `recall-home.json` is only reused, and its home only deleted, when it names a `mk-home-*` directory directly under the temp dir. Any other path is treated as a stale pointer and left untouched.
 - Docs: the README exit-code list now names both exit-6 paths of `watch`.
-- From v1.4.19 release tags are annotated (v1.4.18 stays lightweight).
+- Release tags v1.4.18 and v1.4.19 are lightweight; tags from v1.4.20 are annotated.
 - 8 new test cases in the recall suite. 129 unit tests passing.
 
 ## v1.4.18 (2026-12-09)

@@ -15,7 +15,7 @@ Time-boxed hunt started 2026-12-03 01:25 WITA. Rule: claim only if broken on rel
 - reference-sqlite (sophiagraph) backend end-to-end via runtime config.
 - long-context recall distance.
 
-## Round-3 self-review claims (verified 2026-12-03 01:36 WITA) - FILED 2026-12-03 01:42-01:45 WITA: C1 = issue #943 + PR #945, C2 = issue #944 + PR #946, both base dev, one-command repros in the issue bodies, new tests fail-before/pass-after.
+## C1 and C2 verification notes
 
 ### C1: timed-out turn orphans the thread (CONFIRMED on 0.1.24, present on dev)
 - Agent.run(..., timeout_seconds=0.5) raises TurnTimeoutError; the exception carries no thread_id.
