@@ -147,6 +147,14 @@ def grade(item, reply):
     return "confabulated"
 
 
+def _atomic_write_text(p, text):
+    # a kill or full disk mid-write must not truncate the recorded answers:
+    # write a sibling temp file and rename it over the target
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, p)
+
+
 def regrade(out):
     # re-grade recorded replies with the current grader, offline (no model calls);
     # historical RECALL_REPORT.md is kept as RECALL_REPORT.pre-regrade.md
@@ -159,7 +167,7 @@ def regrade(out):
             if r.get("reply") and r["grade"] != "error":
                 r["grade"] = grade(r, r["reply"])
             r["grader"] = GRADER_VERSION
-        p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        _atomic_write_text(p, "".join(json.dumps(r) + "\n" for r in rows))
     old = Path(out) / "RECALL_REPORT.md"
     if old.exists():
         old.rename(Path(out) / "RECALL_REPORT.pre-regrade.md")
@@ -167,9 +175,19 @@ def regrade(out):
 
 
 def _is_harness_home(path):
-    """True only for a home this harness made: tempdir/mk-home-* (never an arbitrary directory)."""
+    """True only for a home this harness made: tempdir/mk-home-* (never an arbitrary directory).
+
+    On a shared temp dir another user can own a same-named directory, so the
+    unresolved path must be a real directory owned by this user, not a symlink.
+    """
     try:
-        p = Path(path).resolve()
+        raw = Path(path)
+        if raw.is_symlink():
+            return False
+        getuid = getattr(os, "getuid", None)  # not every platform has uids
+        if getuid is not None and raw.stat().st_uid != getuid():
+            return False
+        p = raw.resolve()
         return p.name.startswith("mk-home-") and p.parent == Path(tempfile.gettempdir()).resolve()
     except (OSError, ValueError, TypeError, RuntimeError):
         return False
@@ -190,11 +208,17 @@ def _load_or_make_home(out, base_url, model, key):
                 # valid JSON that is not an object (a list, a bare string, a number)
                 # would crash on env.update below; treat it like a corrupt pointer
                 raise ValueError("recall-home.json does not hold an object")
-            if not _is_harness_home(env.get("HOME", "")):
+            home_v, om_v = env.get("HOME"), env.get("OPENMINION_HOME")
+            if not isinstance(home_v, str) or not isinstance(om_v, str):
+                # a number, null or list would crash Path() below with a TypeError
+                # outside the stale-pointer handling, and the pointer would survive
+                # to crash every later run the same way
+                raise ValueError("recall-home.json paths must be strings")
+            if not _is_harness_home(home_v):
                 # the pointer must name a home this harness made; anything else is
                 # treated as stale (the directory it names is never touched)
                 raise ValueError("recall-home.json does not point at a harness home")
-            home, om = Path(env["HOME"]), Path(env["OPENMINION_HOME"])
+            home, om = Path(home_v), Path(om_v)
             if om.resolve() != (home / "om").resolve():
                 # make_home always puts the OpenMinion home at <home>/om; a pointer naming
                 # one anywhere else could make this run rewrite a real OpenMinion config
@@ -213,7 +237,8 @@ def _load_or_make_home(out, base_url, model, key):
             txt = re.sub(r"http://127\.0\.0\.1:\d+/v1", base_url, cfg.read_text())
             cfg.write_text(txt)
             return env
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+            # RuntimeError: realpath raises it on a symlink loop (Python < 3.13)
             home_file.unlink(missing_ok=True)  # stale or unreadable pointer: start fresh
     env = make_home(base_url, model, key)
     saved = {k: env[k] for k in ("HOME", "OPENMINION_HOME", "PATH")}
@@ -330,7 +355,7 @@ def run(args):
         if new_rows:
             by_id = {r["id"]: r for r in new_rows}
             merged = [by_id.get(r["id"], r) for r in rows]
-            f.write_text("".join(json.dumps(r) + "\n" for r in merged))
+            _atomic_write_text(f, "".join(json.dumps(r) + "\n" for r in merged))
     srv.stop()
     rows = _load_rows(f)
     answered_ids = {r["id"] for r in rows if r["grade"] != "error"}
@@ -388,7 +413,11 @@ def summarize(out):
         lines.append(f"| {mode} ({label}) | {c['correct']} | {c['confabulated']} | {c['missing']} | {c['guard_refusal']} | {c['error']} |")
         for k in ("present", "updated", "trap"):
             kr = [r for r in rows if r.get("kind") == k]
-            kinds[(mode, k)] = f"{sum(1 for r in kr if r['grade']=='correct')}/{len(kr)}"
+            ka = [r for r in kr if r["grade"] != "error"]  # error rows were asked but not answered
+            tally = f"{sum(1 for r in ka if r['grade']=='correct')}/{len(ka)}"
+            if len(ka) != len(kr):
+                tally += f" (+{len(kr) - len(ka)} error)"
+            kinds[(mode, k)] = tally
     for mode in ("session", "thread"):
         p = Path(out) / f"recall-{mode}.jsonl"
         if p.exists():

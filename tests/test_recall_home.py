@@ -336,7 +336,7 @@ def test_only_filter_matching_nothing_exits_with_a_clear_message(monkeypatch, tm
     assert calls == []
 
 
-def test_only_filter_with_everything_already_done_does_not_crash(monkeypatch, tmp_path):
+def test_only_filter_with_nothing_recorded_yet_asks_only_matching_kind(monkeypatch, tmp_path):
     args, home, calls = _stub_run(monkeypatch, tmp_path)
     monkeypatch.setenv("AGENTAMNESIA_ONLY", "trap")
     recall.run(args)  # no jsonl yet: only the trap questions are asked, no FileNotFoundError
@@ -345,3 +345,107 @@ def test_only_filter_with_everything_already_done_does_not_crash(monkeypatch, tm
 
 def test_load_rows_of_a_missing_file_is_empty(tmp_path):
     assert recall._load_rows(tmp_path / "nope.jsonl") == []
+
+
+# --- v1.4.21 ---
+
+@pytest.mark.parametrize("om_value", [5, None, ["x"]])
+def test_pointer_with_non_string_openminion_home_falls_back(monkeypatch, tmp_path, om_value):
+    # a number, null or list as OPENMINION_HOME crashed Path() with a TypeError
+    # outside the stale-pointer except; the pointer survived and crashed every
+    # later run the same way until someone removed the file by hand
+    _home, out = _pointer(tmp_path, monkeypatch)
+    saved = json.loads((out / "recall-home.json").read_text())
+    saved["OPENMINION_HOME"] = om_value
+    (out / "recall-home.json").write_text(json.dumps(saved))
+    fresh = {"HOME": str(tmp_path / "mk-home-new"), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+    monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
+    env = recall._load_or_make_home(out, "http://127.0.0.1:1234/v1", "m", "k")
+    assert env["HOME"] == fresh["HOME"]
+    assert json.loads((out / "recall-home.json").read_text())["HOME"] == fresh["HOME"]
+
+
+@pytest.mark.parametrize("kind", ["symlink-loop", "nul-byte"])
+def test_pointer_with_unresolvable_openminion_home_falls_back(monkeypatch, tmp_path, kind):
+    # resolving a symlink loop raises RuntimeError (Python < 3.13) outside the
+    # old except; a NUL byte raises ValueError, which was already caught
+    home, out = _pointer(tmp_path, monkeypatch)
+    if kind == "symlink-loop":
+        loop = tmp_path / "loop"
+        loop.symlink_to(loop)
+        bad = str(loop)
+    else:
+        bad = str(home / "om") + "\x00x"
+    saved = json.loads((out / "recall-home.json").read_text())
+    saved["OPENMINION_HOME"] = bad
+    (out / "recall-home.json").write_text(json.dumps(saved))
+    fresh = {"HOME": str(tmp_path / "mk-home-new"), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+    monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
+    env = recall._load_or_make_home(out, "http://127.0.0.1:1234/v1", "m", "k")
+    assert env["HOME"] == fresh["HOME"]
+
+
+def test_home_owned_by_another_user_is_not_a_harness_home(monkeypatch, tmp_path):
+    # on a shared temp dir a mk-home-* owned by someone else must not be
+    # reused, have its config rewritten, or be deleted on completion
+    import os
+
+    if not hasattr(os, "getuid"):
+        pytest.skip("no uid concept on this platform")
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
+    foreign = tmp_path / "mk-home-foreign"
+    foreign.mkdir()
+    real_getuid = os.getuid
+    monkeypatch.setattr(os, "getuid", lambda: real_getuid() + 1)
+    assert not recall._is_harness_home(foreign)
+    monkeypatch.setattr(os, "getuid", real_getuid)
+    assert recall._is_harness_home(foreign)
+
+
+def test_home_reached_through_a_symlink_is_not_a_harness_home(monkeypatch, tmp_path):
+    # a mk-home-* symlink to another mk-home-* used to resolve to a valid home
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
+    target = tmp_path / "mk-home-target"
+    target.mkdir()
+    link = tmp_path / "mk-home-link"
+    link.symlink_to(target, target_is_directory=True)
+    assert not recall._is_harness_home(link)
+    assert recall._is_harness_home(target)
+
+
+def test_regrade_rewrite_keeps_the_original_when_the_write_fails(monkeypatch, tmp_path):
+    # the rewrite used to truncate the results file first: a kill or full disk
+    # mid-write lost every recorded answer
+    p = tmp_path / "recall-session.jsonl"
+    p.write_text(json.dumps({"id": "p01", "kind": "present", "grade": "confabulated", "reply": "x",
+                             "want": [], "avoid": []}) + "\n")
+    original = p.read_text()
+    monkeypatch.setattr(recall.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        recall.regrade(tmp_path)
+    assert p.read_text() == original
+
+
+def test_retry_merge_rewrite_keeps_the_original_when_the_write_fails(monkeypatch, tmp_path):
+    args, _home, _calls = _stub_run(monkeypatch, tmp_path)
+    f = tmp_path / "recall-session.jsonl"
+    answered = [dict(q, reply="ok", grade="correct", grader="w1") for q in recall.questions()]
+    extra = {"id": "zz-extra", "kind": "present", "q": "extra", "reply": "refused",
+             "grade": "guard_refusal", "want": [], "avoid": []}
+    f.write_text("".join(json.dumps(r) + "\n" for r in answered + [extra]))
+    original = f.read_text()
+    monkeypatch.setattr(recall.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        recall.run(args)
+    assert f.read_text() == original
+
+
+def test_kind_tally_excludes_error_rows_from_the_denominator(tmp_path):
+    rows = [
+        {"id": "p01", "kind": "present", "grade": "correct"},
+        {"id": "p02", "kind": "present", "grade": "error"},
+    ]
+    (tmp_path / "recall-session.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    recall.summarize(tmp_path)
+    report = (tmp_path / "RECALL_REPORT.md").read_text()
+    assert "| session | 1/1 (+1 error) | 0/0 | 0/0 |" in report
