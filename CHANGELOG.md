@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.4.25 (2026-12-09)
+Review follow-ups in `recall` and in the CI privacy scan; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
+- `recall`: a run with nothing left to ask in thread mode crashed with `KeyError: 'thread'` (the setup skip from v1.4.24 leaves an empty setup state, and the thread id was read from it unconditionally). The read now tolerates the missing key; the empty-todo test is parametrized to both modes.
+- `recall`: the `AGENTAMNESIA_ONLY` filter now applies before the setup decision, so a filtered run with nothing left no longer runs two setup turns to answer zero questions.
+- `recall`: the results JSONL is created 0600 like the other result files (a plain append used `0o666 & ~umask`), and an append tightens a group/other-readable JSONL written by an older version. The torn-tail fix uses the same private append.
+- `recall`: a leftover setup state that is a dangling symlink is now dropped along with a regular one when a fresh home is made (`exists()` is False for a dangling symlink, so it used to survive).
+- CI privacy scan: the first grep is now case-insensitive, so a capitalized hit (including the historical leak line this guard was built for) is caught; previously it passed clean. The named multi-occurrence terms were dropped (with case-insensitivity they false-positive on historical CHANGELOG headings), one historical heading was reworded to match the current wording rule, and the word patterns are word-bounded so ordinary prose (e.g. "amusement") cannot trip the scan. The owner identity is now excepted only where it must appear (github.com/<owner>/ URLs and the LICENSE file) instead of being stripped from any line, and the evidence-folder exclusion is scoped to `out-*` paths only (a top-level `output.md` is scanned again).
+- Docs: the README states that recall result files are owner-only (0600) regardless of umask.
+- 5 new test cases (one of them parametrized over both modes). 167 unit tests passing.
+
 ## v1.4.24 (2026-12-09)
 Review follow-ups in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
 - `recall`: a new file written by `_atomic_write_text` keeps the private mkstemp mode (0600) instead of `0o666 & ~umask`; the umask-reading helper (Linux-only) is gone. An existing target still keeps its own permission bits, now masked to `0o777` so setuid/setgid/sticky bits are not carried over.
@@ -68,7 +78,7 @@ Review follow-ups; the committed results (audit baseline, expected table, recall
 - 9 new test cases. 121 unit tests passing.
 
 ## v1.4.17 (2026-12-09)
-Second-round review follow-ups; the committed results (audit baseline, expected table, recall data) are unchanged.
+Review follow-ups; the committed results (audit baseline, expected table, recall data) are unchanged.
 - `recall`: resume no longer crashes with AttributeError when `recall-home.json` holds valid JSON that is not an object (a list, a bare string, a number); it is treated like a corrupt pointer and a fresh home is made.
 - `recall`: a failed setup was persisted as if it succeeded: thread mode then ran without a thread id and silently measured session behavior labelled "thread". The run now deletes the bad setup state and exits, asking for a re-run.
 - `env`: a timed-out `openminion setup` leaked its fresh home (a timeout raises before the returncode check, so it bypassed the failed-setup cleanup and the audit sweep). The home is removed and a `RuntimeError` raised.

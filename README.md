@@ -57,7 +57,7 @@ python -m agentamnesia.cli recall --mode session --budget 90   # resumable, reru
 python -m agentamnesia.cli recall --mode thread  --budget 90
 ```
 
-Reports land in `out/AUDIT_REPORT.md` and `out/RECALL_REPORT.md`. Tests: `python -m pytest tests`.
+Reports land in `out/AUDIT_REPORT.md` and `out/RECALL_REPORT.md`. The recall result files (the JSONL, the setup state, the home pointer) are created owner-only (0600) regardless of umask. Tests: `python -m pytest tests`.
 
 ## How it works
 
