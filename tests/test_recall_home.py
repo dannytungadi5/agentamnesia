@@ -254,3 +254,94 @@ def test_completed_run_never_deletes_a_non_harness_home(monkeypatch, tmp_path):
     monkeypatch.setattr(recall, "_load_or_make_home", lambda *a: {"HOME": str(keep)})
     recall.run(args)
     assert (keep / "keep.txt").exists()
+
+
+# --- v1.4.20 ---
+
+def _pointer(tmp_path, monkeypatch, om_rel="om", extra=None):
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
+    home = tmp_path / "mk-home-p"
+    cfg = home / "om" / ".openminion" / "agents.json"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text('{"base_url": "http://127.0.0.1:9999/v1"}')
+    out = tmp_path / "out"
+    out.mkdir()
+    saved = {"HOME": str(home), "OPENMINION_HOME": str(home / om_rel), "PATH": "/evil/bin"}
+    saved.update(extra or {})
+    (out / "recall-home.json").write_text(json.dumps(saved))
+    return home, out
+
+
+def test_pointer_env_is_rebuilt_not_taken_from_the_file(monkeypatch, tmp_path):
+    home, out = _pointer(tmp_path, monkeypatch, extra={"LD_PRELOAD": "/evil.so", "SECRET_X": "1"})
+    monkeypatch.setattr(recall, "make_home", lambda *a: (_ for _ in ()).throw(AssertionError("must reuse")))
+    env = recall._load_or_make_home(out, "http://127.0.0.1:1234/v1", "m", "k")
+    assert env["HOME"] == str(home) and env["OPENMINION_HOME"] == str(home / "om")
+    assert "LD_PRELOAD" not in env and "SECRET_X" not in env
+    assert "/evil/bin" not in env["PATH"]
+    assert env["OPENAI_COMPATIBLE_API_KEY"] == "k"
+
+
+def test_pointer_with_openminion_home_elsewhere_is_stale_and_that_config_untouched(monkeypatch, tmp_path):
+    real = tmp_path / "real-openminion"
+    (real / ".openminion").mkdir(parents=True)
+    (real / ".openminion" / "agents.json").write_text('{"base_url": "http://127.0.0.1:9/v1"}')
+    home, out = _pointer(tmp_path, monkeypatch, om_rel="../real-openminion")
+    fresh = {"HOME": str(tmp_path / "mk-home-new"), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+    monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
+    env = recall._load_or_make_home(out, "http://127.0.0.1:1234/v1", "m", "k")
+    assert env["HOME"] == fresh["HOME"]
+    assert "9/v1" in (real / ".openminion" / "agents.json").read_text()
+
+
+def test_all_error_run_is_not_reported_or_cleaned_up_as_complete(monkeypatch, tmp_path, capsys):
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    n = {"i": 0}
+
+    def worker(env, session, prompt, thread=None):
+        n["i"] += 1
+        return {"reply": "ok", "thread_id": "t"} if n["i"] <= 2 else {"error": "endpoint down"}
+
+    monkeypatch.setattr(recall, "run_worker", worker)
+    recall.run(args)
+    out = capsys.readouterr().out
+    assert "0/30 answered" in out and "30 error" in out
+    assert home.exists()  # not complete: the home is kept for the resume
+
+
+def test_resume_reasks_error_rows_and_then_completes(monkeypatch, tmp_path):
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    errs = "".join(json.dumps(dict(q, reply="down", grade="error")) + "\n" for q in recall.questions())
+    (tmp_path / "recall-session.jsonl").write_text(errs)
+    recall.run(args)
+    assert len(calls) - 2 == 30
+    assert all(r["grade"] != "error" for r in recall._load_rows(tmp_path / "recall-session.jsonl"))
+    assert not home.exists()
+
+
+def test_torn_last_line_without_newline_does_not_swallow_the_next_answer(monkeypatch, tmp_path):
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    q = recall.questions()
+    (tmp_path / "recall-session.jsonl").write_text(
+        json.dumps(dict(q[0], reply="x", grade="missing")) + "\n" + '{"id": "p02", "grade": "co')
+    recall.run(args)
+    assert len(recall._load_rows(tmp_path / "recall-session.jsonl")) == 30
+
+
+def test_only_filter_matching_nothing_exits_with_a_clear_message(monkeypatch, tmp_path):
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    monkeypatch.setenv("AGENTAMNESIA_ONLY", "nonexistentkind")
+    with pytest.raises(SystemExit, match="unknown question kind"):
+        recall.run(args)
+    assert calls == []
+
+
+def test_only_filter_with_everything_already_done_does_not_crash(monkeypatch, tmp_path):
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    monkeypatch.setenv("AGENTAMNESIA_ONLY", "trap")
+    recall.run(args)  # no jsonl yet: only the trap questions are asked, no FileNotFoundError
+    assert 0 < len(calls) - 2 < 30
+
+
+def test_load_rows_of_a_missing_file_is_empty(tmp_path):
+    assert recall._load_rows(tmp_path / "nope.jsonl") == []

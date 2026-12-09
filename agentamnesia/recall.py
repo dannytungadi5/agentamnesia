@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .capture import CaptureServer
-from .env import make_home
+from .env import BIN, make_home, worker_env
 from .probes import run_worker
 
 PRESENT = [  # (id, statement, question, expected token)
@@ -194,9 +194,22 @@ def _load_or_make_home(out, base_url, model, key):
                 # the pointer must name a home this harness made; anything else is
                 # treated as stale (the directory it names is never touched)
                 raise ValueError("recall-home.json does not point at a harness home")
-            env.update(OPENAI_COMPATIBLE_API_KEY=key)
+            home, om = Path(env["HOME"]), Path(env["OPENMINION_HOME"])
+            if om.resolve() != (home / "om").resolve():
+                # make_home always puts the OpenMinion home at <home>/om; a pointer naming
+                # one anywhere else could make this run rewrite a real OpenMinion config
+                raise ValueError("recall-home.json OPENMINION_HOME is not <HOME>/om")
+            # trust the two paths only: the worker environment is rebuilt, never taken
+            # from the file (PATH and any extra keys in it are ignored)
+            env = worker_env()
+            env.update({
+                "HOME": str(home),
+                "OPENMINION_HOME": str(om),
+                "OPENAI_COMPATIBLE_API_KEY": key,
+                "PATH": f"{BIN}:{env.get('PATH', '')}",
+            })
             # the capture server port changes every run, so repoint the saved config
-            cfg = Path(env["OPENMINION_HOME"]) / ".openminion" / "agents.json"
+            cfg = om / ".openminion" / "agents.json"
             txt = re.sub(r"http://127\.0\.0\.1:\d+/v1", base_url, cfg.read_text())
             cfg.write_text(txt)
             return env
@@ -216,9 +229,17 @@ def run(args):
     home_file = out / "recall-home.json"
     done = set()
     if f.exists():
-        # guard-refused rows that were never retried are re-asked on resume
+        # guard-refused rows that were never retried, and error rows (the endpoint
+        # failed, nothing was answered), are re-asked on resume
         done = {r["id"] for r in _load_rows(f, warn=True)
-                if not (r["grade"] == "guard_refusal" and not r.get("retried"))}
+                if r["grade"] != "error"
+                and not (r["grade"] == "guard_refusal" and not r.get("retried"))}
+    only = os.environ.get("AGENTAMNESIA_ONLY", "")
+    if only:
+        unknown = sorted(set(only.split(",")) - {q["kind"] for q in questions()})
+        if unknown:
+            raise SystemExit("AGENTAMNESIA_ONLY names unknown question kind(s): {}; known: {}".format(
+                ", ".join(unknown), ", ".join(sorted({q["kind"] for q in questions()}))))
     key = os.environ.get("AGENTAMNESIA_API_KEY", "")
     if not (args.base_url and args.model and key):
         raise SystemExit("set AGENTAMNESIA_BASE_URL, AGENTAMNESIA_MODEL and AGENTAMNESIA_API_KEY")
@@ -252,9 +273,13 @@ def run(args):
         raise SystemExit("recall thread setup produced no thread id; deleted the stale setup state, re-run to retry setup")
     thread = st["thread"] if args.mode == "thread" else None
     todo = [q for q in questions() if q["id"] not in done]
-    only = os.environ.get("AGENTAMNESIA_ONLY", "")
     if only:
         todo = [q for q in todo if q["kind"] in only.split(",")]
+    if f.exists() and f.stat().st_size and not f.read_bytes().endswith(b"\n"):
+        # a kill mid-write leaves a torn last line without a newline: end it, or the
+        # next appended row would be glued onto it and lost
+        with f.open("a") as fh:
+            fh.write("\n")
 
     def call(prompt):
         # the SDK keeps a per-session turn lease; a crashed or timed-out worker can
@@ -308,10 +333,12 @@ def run(args):
             f.write_text("".join(json.dumps(r) + "\n" for r in merged))
     srv.stop()
     rows = _load_rows(f)
-    print(f"{args.mode}: {len(rows)}/30 answered")
+    answered_ids = {r["id"] for r in rows if r["grade"] != "error"}
+    print(f"{args.mode}: {len(answered_ids)}/30 answered" + (
+        f" ({len(rows) - len(answered_ids)} error, re-run to ask them again)" if len(rows) > len(answered_ids) else ""))
     summarize(out)
-    if not [q for q in questions() if q["id"] not in {r["id"] for r in rows}]:
-        # fully answered: the SDK home and its pointer are no longer needed.
+    if not [q for q in questions() if q["id"] not in answered_ids]:
+        # fully answered (no error rows left): the SDK home and its pointer are no longer needed.
         # An interrupted run keeps both so the next invocation can resume.
         home_file.unlink(missing_ok=True)
         if _is_harness_home(env["HOME"]):
@@ -325,6 +352,8 @@ def _load_rows(p, warn=False):
     # on resume) instead of killing the run.
     rows = {}
     skipped = 0
+    if not Path(p).exists():
+        return []
     for l in Path(p).read_text().splitlines():
         if not l.strip():
             continue
