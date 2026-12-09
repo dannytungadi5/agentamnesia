@@ -78,6 +78,11 @@ def make_home(base_url: str, model: str, api_key: str = "dummy") -> dict:
         # a timed-out setup must not leak the fresh home (it bypasses the audit sweep)
         shutil.rmtree(home, ignore_errors=True)
         raise RuntimeError("openminion setup timed out after 60s")
+    except OSError as e:
+        # openminion missing or not executable (FileNotFoundError, PermissionError):
+        # the fresh home must not leak either
+        shutil.rmtree(home, ignore_errors=True)
+        raise RuntimeError("openminion setup could not start: {}: {}".format(type(e).__name__, e))
     if r.returncode != 0:
         shutil.rmtree(home, ignore_errors=True)
         raise RuntimeError("openminion setup failed: " + r.stdout[-300:] + r.stderr[-300:])

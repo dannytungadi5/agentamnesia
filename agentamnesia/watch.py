@@ -12,6 +12,8 @@ non-zero when something changed that a human should look at:
   exit 3: there is no usable baseline (out/audit.json missing or empty)
   exit 4: preflight failed, the environment cannot run the probes (none ran)
   exit 5: watch could not complete (unexpected error)
+  exit 6: bad usage: --simulate-change names an unknown probe id, or a known id
+          that produced no result row (nothing to flip)
 
 When both a probe change and a newer SDK apply, exit 1 wins: a status change is
 reported first, the SDK version is still printed and logged.
@@ -134,10 +136,12 @@ def run(out_dir="out", log_path="REGRESSION_LOG.md", simulate=None):
         changes.setdefault(pid, next(r for r in res if r["id"] == pid))
     changes = [r for r in res if r["id"] in changes]
     unknown = [r for r in res if r["id"] not in baseline]
-    matches = len(res) - len(changes) - len(unknown)
+    changed_ids = {r["id"] for r in changes}
+    # count directly: a probe missing from the baseline can also deviate from the
+    # expected table, so subtracting both lists would count it twice
+    matches = sum(1 for r in res if r["id"] in baseline and r["id"] not in changed_ids)
     if unknown:
-        # a probe missing from the baseline is excluded from the match count (and
-        # double-subtracted once it also surfaces as a change); name it instead
+        # a probe missing from the baseline is never a match; name it instead
         print("watch: warning: {} probe(s) not in the baseline ({}); they are reported as changes and excluded from the match count".format(
             len(unknown), ", ".join(sorted((r["id"] for r in unknown), key=_natural_key))), file=sys.stderr)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")

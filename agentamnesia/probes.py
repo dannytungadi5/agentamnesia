@@ -289,11 +289,25 @@ def _flag_unusable(r, srv):
     return r
 
 
+_PSUTIL_NOTE_SHOWN = False
+
+
+def _note_no_psutil():
+    """Say once per process that daemon cleanup is skipped because psutil is missing."""
+    global _PSUTIL_NOTE_SHOWN
+    if not _PSUTIL_NOTE_SHOWN:
+        _PSUTIL_NOTE_SHOWN = True
+        print("note: psutil is not installed; skipping the openminion daemon cleanup "
+              "(a daemon started during this run keeps running; stop it with `openminion daemon stop`)",
+              file=sys.stderr)
+
+
 def _daemon_pids():
     """PIDs of live `openminion daemon serve` processes (best effort, cleanup only)."""
     try:
         import psutil  # pinned transitively via the SDK in requirements.txt, not declared directly
     except ImportError:
+        _note_no_psutil()
         return set()  # without psutil there is no daemon detection; treat as nothing to stop
     pids = set()
     try:

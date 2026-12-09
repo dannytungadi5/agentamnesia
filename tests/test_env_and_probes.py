@@ -214,3 +214,54 @@ def test_watch_warns_when_a_probe_is_not_in_the_baseline(monkeypatch, tmp_path, 
     code = watch.run(out_dir=str(tmp_path), log_path=str(tmp_path / "L.md"))
     assert code == exitcodes.EXIT_DEVIATION  # an unknown probe also deviates from EXPECTED
     assert "1 probe(s) not in the baseline (P99)" in capsys.readouterr().err
+
+
+def test_make_home_missing_openminion_removes_the_fresh_home(monkeypatch, tmp_path):
+    # openminion missing or not executable raises OSError, not TimeoutExpired;
+    # the fresh home used to leak
+    home = tmp_path / "mk-home-y"
+    home.mkdir()
+    monkeypatch.setattr(env.tempfile, "mkdtemp", lambda prefix="": str(home))
+
+    def fake_run(*a, **k):
+        raise FileNotFoundError(2, "No such file or directory", "openminion")
+
+    monkeypatch.setattr(env.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError, match="could not start"):
+        env.make_home("http://127.0.0.1:1/v1", "m")
+    assert not home.exists()
+
+
+def test_missing_psutil_prints_one_stderr_note(monkeypatch, capsys):
+    import builtins
+    import sys
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *a, **k):
+        if name == "psutil":
+            raise ImportError("No module named 'psutil'")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    monkeypatch.delitem(sys.modules, "psutil", raising=False)
+    monkeypatch.setattr(probes, "_PSUTIL_NOTE_SHOWN", False)
+    assert probes._daemon_pids() == set()
+    assert probes._daemon_pids() == set()
+    err = capsys.readouterr().err
+    assert err.count("psutil is not installed") == 1
+
+
+def test_watch_match_count_does_not_double_subtract_unknown_probe(monkeypatch, tmp_path, capsys):
+    # an unknown probe that also deviates from EXPECTED was subtracted twice
+    res = _results()
+    _write_baseline(tmp_path, res)
+    _patch(monkeypatch, res + [dict(id="P99", status="PASS", evidence={})])
+    watch.run(out_dir=str(tmp_path), log_path=str(tmp_path / "L.md"))
+    n = len(res)
+    assert "probes:        {}/{} match baseline".format(n, n + 1) in capsys.readouterr().out
+
+
+def test_exit_code_docs_name_both_exit_6_paths():
+    assert "without a result row" in exitcodes.__doc__
+    assert "exit 6" in watch.__doc__

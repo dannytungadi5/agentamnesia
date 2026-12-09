@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -200,19 +201,43 @@ def run(args):
     state = out / f"recall-{args.mode}.setup.json"
     done = set()
     if f.exists():
+        skipped = 0
         for l in f.read_text().splitlines():
-            r0 = json.loads(l)
-            # guard-refused rows that were never retried are re-asked on resume
-            if r0["grade"] == "guard_refusal" and not r0.get("retried"):
+            if not l.strip():
                 continue
-            done.add(r0["id"])
+            try:
+                r0 = json.loads(l)
+                grade, rid = r0["grade"], r0["id"]
+            except (ValueError, KeyError, TypeError):
+                # a line cut short by a crash or kill, or one without grade/id: the
+                # question is simply asked again instead of killing the resume
+                skipped += 1
+                continue
+            # guard-refused rows that were never retried are re-asked on resume
+            if grade == "guard_refusal" and not r0.get("retried"):
+                continue
+            done.add(rid)
+        if skipped:
+            print("recall: warning: skipped {} unreadable line(s) in {}; those questions are asked again".format(
+                skipped, f.name), file=sys.stderr)
     key = os.environ.get("AGENTAMNESIA_API_KEY", "")
     if not (args.base_url and args.model and key):
         raise SystemExit("set AGENTAMNESIA_BASE_URL, AGENTAMNESIA_MODEL and AGENTAMNESIA_API_KEY")
     srv = CaptureServer(mode="forward", upstream=args.base_url).start()
     env = _load_or_make_home(out, srv.base_url, args.model, key)
     session = f"recall-{args.mode}"
-    st = json.loads(state.read_text()) if state.exists() else {}
+    st = {}
+    if state.exists():
+        try:
+            st = json.loads(state.read_text())
+        except ValueError:
+            st = None
+        if not isinstance(st, dict):
+            # corrupt or non-object setup state (same class as a corrupt home pointer):
+            # drop it and redo setup instead of crashing the resume
+            state.unlink(missing_ok=True)
+            print("recall: warning: {} was unreadable; deleted it and redoing setup".format(state.name), file=sys.stderr)
+            st = {}
     t0 = time.time()
     if "thread" not in st:
         a = run_worker(env, session, SETUP1)

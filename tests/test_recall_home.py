@@ -82,3 +82,44 @@ def test_thread_setup_without_thread_id_is_not_persisted_as_success(monkeypatch,
     with pytest.raises(SystemExit, match="no thread id"):
         recall.run(args)
     assert not (tmp_path / "recall-thread.setup.json").exists()
+
+
+def _run_thread_with_failing_setup(monkeypatch, tmp_path):
+    import argparse
+
+    class _Srv:
+        base_url = "http://127.0.0.1:1/v1"
+
+        def start(self):
+            return self
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(recall, "CaptureServer", lambda **kw: _Srv())
+    monkeypatch.setattr(recall, "_load_or_make_home", lambda *a: {"HOME": str(tmp_path)})
+    monkeypatch.setattr(recall, "run_worker", lambda *a, **kw: {})
+    monkeypatch.setenv("AGENTAMNESIA_API_KEY", "k")
+    args = argparse.Namespace(out=str(tmp_path), mode="thread",
+                              base_url="http://127.0.0.1:1/v1", model="m", budget=999)
+    with pytest.raises(SystemExit, match="no thread id"):
+        recall.run(args)
+
+
+@pytest.mark.parametrize("payload", ['["thread"]', '{not json', '"text"', '42'])
+def test_resume_with_corrupt_setup_state_redoes_setup(monkeypatch, tmp_path, capsys, payload):
+    # a corrupt or non-object recall-<mode>.setup.json used to crash resume
+    # (JSONDecodeError, or AttributeError on st.get); it is now dropped and setup redone
+    (tmp_path / "recall-thread.setup.json").write_text(payload)
+    _run_thread_with_failing_setup(monkeypatch, tmp_path)  # reaching the setup-failure exit proves no crash
+    assert "was unreadable" in capsys.readouterr().err
+    assert not (tmp_path / "recall-thread.setup.json").exists()
+
+
+def test_resume_skips_unreadable_result_lines(monkeypatch, tmp_path, capsys):
+    # a line cut short by a crash, or one without grade/id, used to kill the resume
+    good = json.dumps({"id": "q1", "grade": "pass"})
+    (tmp_path / "recall-thread.jsonl").write_text(
+        good + "\n" + '{"id": "q2", "gra' + "\n" + json.dumps({"id": "q3"}) + "\n\n" + "[1]\n")
+    _run_thread_with_failing_setup(monkeypatch, tmp_path)
+    assert "skipped 3 unreadable line(s)" in capsys.readouterr().err
