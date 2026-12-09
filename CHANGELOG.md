@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.4.26 (2026-12-09)
+Review follow-ups in `recall` and in the CI privacy scan; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
+- `recall`: the retry pass now follows the `AGENTAMNESIA_ONLY` filter like the ask loop; a filtered run whose own kind was fully answered used to re-ask an excluded kind's old guard refusals (a worker call with no setup behind it).
+- `recall`: `AGENTAMNESIA_ONLY` is parsed once into a stripped set, so values with spaces or empty entries ("trap, present") are accepted instead of failing validation.
+- `recall`: the results JSONL append no longer follows a planted symlink at the results path (`O_NOFOLLOW` where the platform offers it), and the permission-tightening step is skipped cleanly on platforms without `os.fchmod` (Windows before Python 3.13).
+- CI privacy scan: the `sk-` key pattern now covers keys with dashes and underscores (the OpenRouter, OpenAI project and Anthropic key shapes), and a secrets-only sweep now covers the `out-*` evidence folders too (names and terms stay excluded there).
+- CI privacy scan: the owner-identity exemption now strips only the exempt substring and re-checks the rest of the line instead of dropping the whole line, so a second finding sharing a line with an exempt URL or the LICENSE identity is still caught. The scanned name list was updated.
+- 5 new test cases (one of them a control that passes on v1.4.25). 172 unit tests passing.
+
 ## v1.4.25 (2026-12-09)
 Review follow-ups in `recall` and in the CI privacy scan; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
 - `recall`: a run with nothing left to ask in thread mode crashed with `KeyError: 'thread'` (the setup skip from v1.4.24 leaves an empty setup state, and the thread id was read from it unconditionally). The read now tolerates the missing key; the empty-todo test is parametrized to both modes.
