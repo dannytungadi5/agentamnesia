@@ -148,6 +148,16 @@ def grade(item, reply):
     return "confabulated"
 
 
+def _open_append_private(p):
+    # the jsonl grows by appends, so _atomic_write_text does not apply: create it
+    # 0600 like the other result files (a plain open("a") would use 0o666 & ~umask),
+    # and tighten a pre-existing file that an older version created group/other-readable
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    if stat.S_IMODE(os.fstat(fd).st_mode) & 0o077:
+        os.fchmod(fd, 0o600)
+    return os.fdopen(fd, "a")
+
+
 def _atomic_write_text(p, text):
     # a kill or full disk mid-write must not truncate the recorded answers:
     # write a sibling temp file and rename it over the target. mkstemp gives a
@@ -269,7 +279,8 @@ def _load_or_make_home(out, base_url, model, key):
     # no longer exists and grades the questions without setup
     for m in ("session", "thread"):
         p = Path(out) / f"recall-{m}.setup.json"
-        if p.exists():
+        # a dangling symlink still names a leftover state (exists() is False for it)
+        if p.is_symlink() or p.exists():
             p.unlink()
             print("recall: warning: {} deleted (the fresh home has not seen that setup)".format(p.name), file=sys.stderr)
     saved = {k: env[k] for k in ("HOME", "OPENMINION_HOME", "PATH")}
@@ -316,6 +327,8 @@ def run(args):
             st = {}
     t0 = time.time()
     todo = [q for q in questions() if q["id"] not in done]
+    if only:
+        todo = [q for q in todo if q["kind"] in only.split(",")]
     # nothing left to ask (a kill mid-cleanup can leave a valid home, no state
     # and a complete jsonl): do not redo setup just to answer zero questions
     if todo and "thread" not in st:
@@ -330,13 +343,12 @@ def run(args):
         # "thread". Drop the bad state so the next run redoes setup instead.
         state.unlink(missing_ok=True)
         raise SystemExit("recall thread setup produced no thread id; deleted the stale setup state, re-run to retry setup")
-    thread = st["thread"] if args.mode == "thread" else None
-    if only:
-        todo = [q for q in todo if q["kind"] in only.split(",")]
+    # with an empty todo the setup was skipped, so st may hold no "thread" key
+    thread = st.get("thread") if args.mode == "thread" else None
     if f.exists() and f.stat().st_size and not f.read_bytes().endswith(b"\n"):
         # a kill mid-write leaves a torn last line without a newline: end it, or the
         # next appended row would be glued onto it and lost
-        with f.open("a") as fh:
+        with _open_append_private(f) as fh:
             fh.write("\n")
 
     def call(prompt):
@@ -362,7 +374,7 @@ def run(args):
         res = call(os.environ.get("AGENTAMNESIA_PREFIX", "") + item["q"])
         rep = res.get("reply") or res.get("error", "")
         rec = dict(item, reply=rep, grade=grade(item, rep) if res.get("reply") else "error", grader=GRADER_VERSION)
-        with f.open("a") as fh:
+        with _open_append_private(f) as fh:
             fh.write(json.dumps(rec) + "\n")
         return rec
 

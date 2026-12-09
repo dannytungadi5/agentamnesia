@@ -619,16 +619,69 @@ def test_fresh_home_drops_a_leftover_thread_state(monkeypatch, tmp_path):
     assert not (tmp_path / "recall-thread.setup.json").exists()
 
 
-def test_nothing_to_ask_skips_setup(monkeypatch, tmp_path):
+@pytest.mark.parametrize("mode", ["session", "thread"])
+def test_nothing_to_ask_skips_setup(monkeypatch, tmp_path, mode):
     # a kill between the state unlink and the pointer unlink leaves a valid
     # home, no setup state and a complete jsonl: the next run must not redo
-    # setup just to answer zero questions
-    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    # setup just to answer zero questions. In thread mode the skipped setup
+    # leaves no thread id at all, which used to crash the run with KeyError.
+    args, home, calls = _stub_run(monkeypatch, tmp_path, mode=mode)
     rows = [{"id": q["id"], "kind": q["kind"], "grade": "correct", "reply": "x",
              "want": [], "avoid": []} for q in recall.questions()]
-    (tmp_path / "recall-session.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (tmp_path / f"recall-{mode}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     recall.run(args)
     assert calls == []
+
+
+def test_only_filter_with_nothing_left_skips_setup(monkeypatch, tmp_path):
+    # AGENTAMNESIA_ONLY filters the todo list: when nothing of the filtered kind
+    # is left, setup must not run either (the filter used to apply after the
+    # setup decision, so two setup turns ran to answer zero questions)
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    traps = [q for q in recall.questions() if q["kind"] == "trap"]
+    rows = [{"id": q["id"], "kind": q["kind"], "grade": "correct", "reply": "x",
+             "want": [], "avoid": []} for q in traps]
+    (tmp_path / "recall-session.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setenv("AGENTAMNESIA_ONLY", "trap")
+    recall.run(args)
+    assert calls == []
+
+
+def test_jsonl_append_creates_a_private_file(monkeypatch, tmp_path):
+    # the jsonl grows by appends outside _atomic_write_text; a plain open("a")
+    # would create it 0o666 & ~umask instead of 0600 like the other result files
+    import stat
+
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    recall.run(args)
+    mode = stat.S_IMODE((tmp_path / "recall-session.jsonl").stat().st_mode)
+    assert mode == 0o600
+
+
+def test_jsonl_append_tightens_a_group_readable_file(monkeypatch, tmp_path):
+    # a jsonl written by an older version may be group/other-readable; the next
+    # append tightens it
+    import os
+    import stat
+
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    row = {"id": recall.questions()[0]["id"], "kind": recall.questions()[0]["kind"],
+           "grade": "correct", "reply": "x", "want": [], "avoid": []}
+    f = tmp_path / "recall-session.jsonl"
+    f.write_text(json.dumps(row) + "\n")
+    os.chmod(f, 0o640)
+    recall.run(args)
+    assert stat.S_IMODE(f.stat().st_mode) == 0o600
+
+
+def test_fresh_home_drops_a_dangling_symlink_state(monkeypatch, tmp_path):
+    # a leftover setup state that is a dangling symlink: exists() is False for
+    # it, so it used to survive the fresh-home state drop
+    (tmp_path / "recall-session.setup.json").symlink_to(tmp_path / "gone")
+    fresh = {"HOME": str(tmp_path / "mk-home-new"), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+    monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
+    recall._load_or_make_home(tmp_path, "http://127.0.0.1:1234/v1", "m", "k")
+    assert not (tmp_path / "recall-session.setup.json").is_symlink()
 
 
 def test_cleanup_drops_states_and_pointer_before_the_home(monkeypatch, tmp_path):
