@@ -156,6 +156,12 @@ def _atomic_write_text(p, text):
     # temp file instead of leaving debris behind
     fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=p.name + ".", suffix=".tmp")
     try:
+        # mkstemp makes the temp 0600 and os.replace carries that over: keep the
+        # target's own mode, or give a new file the mode a plain open() would get
+        try:
+            os.chmod(tmp, stat.S_IMODE(os.stat(p).st_mode))
+        except OSError:
+            os.chmod(tmp, _new_file_mode())
         with os.fdopen(fd, "w") as fh:
             fh.write(text)
             fh.flush()
@@ -167,6 +173,19 @@ def _atomic_write_text(p, text):
         except OSError:
             pass
         raise
+
+
+def _new_file_mode():
+    # what open() would produce for a new file: 0o666 & ~umask, read without
+    # changing the process umask; a private default where it is not readable
+    try:
+        with open("/proc/self/status") as fh:
+            for line in fh:
+                if line.startswith("Umask:"):
+                    return 0o666 & ~int(line.split()[1], 8)
+    except (OSError, ValueError):
+        pass
+    return 0o600
 
 
 def regrade(out):
@@ -257,6 +276,11 @@ def _load_or_make_home(out, base_url, model, key):
             # RuntimeError: realpath raises it on a symlink loop (Python < 3.13)
             home_file.unlink(missing_ok=True)  # stale or unreadable pointer: start fresh
     env = make_home(base_url, model, key)
+    # a fresh home has never seen the setup facts: drop both modes' saved setup
+    # states, or the next run pairs this home with a thread id from a home that
+    # no longer exists and grades the questions without setup
+    for m in ("session", "thread"):
+        (Path(out) / f"recall-{m}.setup.json").unlink(missing_ok=True)
     saved = {k: env[k] for k in ("HOME", "OPENMINION_HOME", "PATH")}
     _atomic_write_text(home_file, json.dumps(saved))
     return env
@@ -381,14 +405,14 @@ def run(args):
     if not [q for q in questions() if q["id"] not in answered_ids]:
         # fully answered (no error rows left): the SDK home and its pointer are no longer needed.
         # An interrupted run keeps both so the next invocation can resume.
+        # both modes share the home, so the thread ids in the saved setup states
+        # die with it: drop both first - a kill anywhere in this sequence then
+        # leaves at worst a home with no state, and setup simply reruns
+        for m in ("session", "thread"):
+            (out / f"recall-{m}.setup.json").unlink(missing_ok=True)
         home_file.unlink(missing_ok=True)
         if _is_harness_home(env["HOME"]):
             shutil.rmtree(env["HOME"], ignore_errors=True)
-        # both modes share the home, so the thread ids in the saved setup states
-        # die with it: drop both, or the next run of the other mode asks its
-        # questions against a deleted home and grades the errors
-        for m in ("session", "thread"):
-            (out / f"recall-{m}.setup.json").unlink(missing_ok=True)
 
 
 def _load_rows(p, warn=False):

@@ -25,6 +25,7 @@ def test_resume_reuses_and_repoints_an_existing_home(monkeypatch, tmp_path):
     home = tmp_path / "mk-home-h"
     cfg = home / "om" / ".openminion" / "agents.json"
     cfg.parent.mkdir(parents=True)
+    home.chmod(0o700)
     cfg.write_text('{"base_url": "http://127.0.0.1:9999/v1"}')
     (tmp_path / "recall-home.json").write_text(json.dumps(
         {"HOME": str(home), "OPENMINION_HOME": str(home / "om"), "PATH": "/usr/bin"}))
@@ -143,6 +144,7 @@ def _stub_run(monkeypatch, tmp_path, mode="session", reply="I do not know", home
 
     home = home or (tmp_path / "mk-home-run")
     home.mkdir(exist_ok=True)
+    home.chmod(0o700)  # real homes are mkdtemp 0700; keep the suite umask-independent
     monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(home.parent))
     monkeypatch.setattr(recall, "CaptureServer", lambda **kw: _Srv())
     monkeypatch.setattr(recall, "_load_or_make_home", lambda *a: {"HOME": str(home)})
@@ -263,6 +265,7 @@ def _pointer(tmp_path, monkeypatch, om_rel="om", extra=None):
     home = tmp_path / "mk-home-p"
     cfg = home / "om" / ".openminion" / "agents.json"
     cfg.parent.mkdir(parents=True)
+    home.chmod(0o700)
     cfg.write_text('{"base_url": "http://127.0.0.1:9999/v1"}')
     out = tmp_path / "out"
     out.mkdir()
@@ -395,6 +398,7 @@ def test_home_owned_by_another_user_is_not_a_harness_home(monkeypatch, tmp_path)
     monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
     foreign = tmp_path / "mk-home-foreign"
     foreign.mkdir()
+    foreign.chmod(0o700)
     real_getuid = os.getuid
     monkeypatch.setattr(os, "getuid", lambda: real_getuid() + 1)
     assert not recall._is_harness_home(foreign)
@@ -407,6 +411,7 @@ def test_home_reached_through_a_symlink_is_not_a_harness_home(monkeypatch, tmp_p
     monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
     target = tmp_path / "mk-home-target"
     target.mkdir()
+    target.chmod(0o700)
     link = tmp_path / "mk-home-link"
     link.symlink_to(target, target_is_directory=True)
     assert not recall._is_harness_home(link)
@@ -520,3 +525,47 @@ def test_home_writable_by_group_or_others_is_not_a_harness_home(monkeypatch, tmp
     assert recall._is_harness_home(home)
     home.chmod(0o700)
     assert recall._is_harness_home(home)
+
+
+def test_fresh_home_drops_a_leftover_setup_state(monkeypatch, tmp_path):
+    # a home can vanish while its setup file survives (OS temp cleanup, a
+    # reboot); the fresh home has never seen the setup facts, so setup must be
+    # redone instead of grading 30 questions without it
+    import argparse
+
+    (tmp_path / "recall-session.setup.json").write_text(json.dumps({"thread": "t-old"}))
+    home = tmp_path / "mk-home-new"
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(recall, "CaptureServer", lambda **kw: _Srv())
+
+    def fresh_home(*a):
+        home.mkdir(exist_ok=True)
+        home.chmod(0o700)
+        return {"HOME": str(home), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+
+    monkeypatch.setattr(recall, "make_home", fresh_home)
+    prompts = []
+
+    def worker(env, session, prompt, thread=None):
+        prompts.append(prompt)
+        return {"reply": "I do not know", "thread_id": "t1"}
+
+    monkeypatch.setattr(recall, "run_worker", worker)
+    monkeypatch.setenv("AGENTAMNESIA_API_KEY", "k")
+    args = argparse.Namespace(out=str(tmp_path), mode="session",
+                              base_url="http://127.0.0.1:1/v1", model="m", budget=999)
+    recall.run(args)
+    assert prompts[0] == recall.SETUP1  # setup ran again against the fresh home
+    assert not (tmp_path / "recall-thread.setup.json").exists()
+
+
+def test_atomic_write_preserves_the_target_mode(tmp_path):
+    import os
+    import stat
+
+    p = tmp_path / "recall-session.jsonl"
+    p.write_text("old")
+    os.chmod(p, 0o640)
+    recall._atomic_write_text(p, "new")
+    assert stat.S_IMODE(p.stat().st_mode) == 0o640
+    assert p.read_text() == "new"
