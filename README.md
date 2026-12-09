@@ -26,7 +26,7 @@ Cross-checked on OpenMinion 0.1.25 (2026-12-08), deepseek-v4-flash via OpenRoute
 
 ## Demo
 
-Demo video: https://youtu.be/CL1l8GImnG4 (1:10)
+Demo video: https://youtu.be/Tkzdg66VS3w (1:12)
 
 ## Requirements
 
