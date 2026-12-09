@@ -19,11 +19,20 @@ jobs:
       - name: privacy scan
         run: |
           set -e
-          NAMES="$(printf '%s' 'sa''kti|mu''se|inst''inct|sep''tian|dan''ny|al''ex|kat''ness|deli''ana')"
-          TERMS="$(printf '%s' 'chi''ef|revie''wer|audi''tor|round''-[0-9]|ron''de|brief ''for|audit ''round|second''-round|third''-round|fourth''-round')"
+          # fail the run on personal names, internal-process wording, or leaked
+          # credentials anywhere in the tracked tree (evidence folders excluded).
+          # The first grep is case-insensitive (-i), and the word patterns are
+          # word-bounded (\b...\b) so ordinary prose (e.g. "amusement") cannot
+          # false-positive. The owner identity is allowed only where it must
+          # appear: github.com/<owner>/ URLs and the LICENSE file.
+          NAMES="$(printf '%s' '\b(sa''kti|mu''se|inst''inct|sep''tian|dan''ny|al''ex|kat''ness|deli''ana)\b|dan''nytungadi5')"
+          TERMS="$(printf '%s' '\b(chi''ef|revie''wer|audi''tor)\b|\bround''-[0-9]|\bron''de\b|\bbrief ''for\b|\baudit ''round\b')"
           SECRETS='ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY'
           PAT="$NAMES|$TERMS|$SECRETS"
-          hits=$(git grep -InI -E "$PAT" -- . ':!out*' | sed -E 's/dan''nytungadi5//Ig; s/Sep''tian[ ]Panjaya//Ig' | grep -iE "$PAT" || true)
+          hits=$(git grep -InI -iE "$PAT" -- . ':!out-*' \
+            | grep -vE 'github\.com/dan''nytungadi5/' \
+            | grep -vE '^LICENSE:[0-9]+:.*(Sep''tian|dan''nytungadi5)' \
+            || true)
           if [ -n "$hits" ]; then
             echo "::error::privacy scan hit:"; echo "$hits"; exit 1
           fi
