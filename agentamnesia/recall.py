@@ -151,9 +151,15 @@ def grade(item, reply):
 def _open_append_private(p):
     # the jsonl grows by appends, so _atomic_write_text does not apply: create it
     # 0600 like the other result files (a plain open("a") would use 0o666 & ~umask),
-    # and tighten a pre-existing file that an older version created group/other-readable
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    if stat.S_IMODE(os.fstat(fd).st_mode) & 0o077:
+    # and tighten a pre-existing file that an older version created group/other-readable.
+    # O_NOFOLLOW keeps a planted symlink at the results path from redirecting the
+    # append (the flag is absent on Windows), and os.fchmod exists on Windows only
+    # from Python 3.13, so both platform capabilities are probed, not assumed.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(p, flags, 0o600)
+    if hasattr(os, "fchmod") and stat.S_IMODE(os.fstat(fd).st_mode) & 0o077:
         os.fchmod(fd, 0o600)
     return os.fdopen(fd, "a")
 
@@ -302,8 +308,11 @@ def run(args):
                 if r["grade"] != "error"
                 and not (r["grade"] == "guard_refusal" and not r.get("retried"))}
     only = os.environ.get("AGENTAMNESIA_ONLY", "")
-    if only:
-        unknown = sorted(set(only.split(",")) - {q["kind"] for q in questions()})
+    # parse once into a stripped set: "trap, present" (spaces, empty entries) is
+    # valid input, and every consumer below filters on the same set
+    only_set = {k.strip() for k in only.split(",") if k.strip()}
+    if only_set:
+        unknown = sorted(only_set - {q["kind"] for q in questions()})
         if unknown:
             raise SystemExit("AGENTAMNESIA_ONLY names unknown question kind(s): {}; known: {}".format(
                 ", ".join(unknown), ", ".join(sorted({q["kind"] for q in questions()}))))
@@ -327,8 +336,8 @@ def run(args):
             st = {}
     t0 = time.time()
     todo = [q for q in questions() if q["id"] not in done]
-    if only:
-        todo = [q for q in todo if q["kind"] in only.split(",")]
+    if only_set:
+        todo = [q for q in todo if q["kind"] in only_set]
     # nothing left to ask (a kill mid-cleanup can leave a valid home, no state
     # and a complete jsonl): do not redo setup just to answer zero questions
     if todo and "thread" not in st:
@@ -385,6 +394,12 @@ def run(args):
     # retry pass: re-ask guard-refused questions once with a reworded prompt
     rows = _load_rows(f)
     retryable = [r for r in rows if r["grade"] == "guard_refusal" and not r.get("retried")]
+    if only_set:
+        # the retry pass follows the same AGENTAMNESIA_ONLY filter as the ask
+        # loop: without it, a filtered run whose own kind was fully answered
+        # still re-asked an excluded kind's old refusals (a worker call with no
+        # setup behind it)
+        retryable = [r for r in retryable if r.get("kind") in only_set]
     if retryable:
         def retry(item):
             if time.time() - t0 > args.budget:

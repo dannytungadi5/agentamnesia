@@ -748,3 +748,67 @@ def test_atomic_write_replaces_a_dangling_symlink(tmp_path):
     assert not link.is_symlink()
     assert link.read_text() == "new"
     assert stat.S_IMODE(link.stat().st_mode) == 0o600  # dangling: treated as a new file
+def test_only_filter_skips_retry_of_excluded_kinds(monkeypatch, tmp_path):
+    # the retry pass used to ignore AGENTAMNESIA_ONLY: a filtered run whose own
+    # kind was fully answered still re-asked an excluded kind's old guard
+    # refusal (one worker call, and setup never ran)
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    traps = [q for q in recall.questions() if q["kind"] == "trap"]
+    rows = [{"id": q["id"], "kind": q["kind"], "grade": "correct", "reply": "x",
+             "want": [], "avoid": []} for q in traps]
+    present0 = [q for q in recall.questions() if q["kind"] == "present"][0]
+    rows.append(dict(present0, reply="refused", grade="guard_refusal"))
+    (tmp_path / "recall-session.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setenv("AGENTAMNESIA_ONLY", "trap")
+    recall.run(args)
+    assert calls == []
+    row = [r for r in recall._load_rows(tmp_path / "recall-session.jsonl") if r["id"] == present0["id"]][0]
+    assert row["grade"] == "guard_refusal"
+
+
+def test_only_filter_still_retries_included_kinds(monkeypatch, tmp_path):
+    # control for the ONLY-aware retry: refusals of the filtered kind are still
+    # re-asked once
+    args, home, calls = _stub_run(monkeypatch, tmp_path, reply="missing live-data evidence")
+    monkeypatch.setenv("AGENTAMNESIA_ONLY", "trap")
+    recall.run(args)
+    rows = recall._load_rows(tmp_path / "recall-session.jsonl")
+    traps = [r for r in rows if r["kind"] == "trap"]
+    assert traps and all(r.get("retried") for r in traps)
+    assert all(r["kind"] == "trap" for r in rows)
+
+
+def test_only_filter_tolerates_spaces_and_empty_entries(monkeypatch, tmp_path):
+    # AGENTAMNESIA_ONLY is parsed once into a stripped set: " trap ,," used to
+    # fail validation on the unstripped tokens
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    monkeypatch.setenv("AGENTAMNESIA_ONLY", " trap ,,")
+    recall.run(args)
+    n_traps = len([q for q in recall.questions() if q["kind"] == "trap"])
+    assert len(calls) == 2 + n_traps
+
+
+def test_append_does_not_follow_a_planted_symlink(tmp_path):
+    # a planted symlink at the results path must not redirect the private
+    # append (O_NOFOLLOW); the atomic writer already refuses this
+    target = tmp_path / "elsewhere.jsonl"
+    f = tmp_path / "recall-session.jsonl"
+    f.symlink_to(target)
+    with pytest.raises(OSError):
+        with recall._open_append_private(f) as fh:
+            fh.write("x\n")
+    assert not target.exists()
+
+
+def test_append_tighten_survives_a_platform_without_fchmod(monkeypatch, tmp_path):
+    # os.fchmod is Unix-only before Python 3.13 on Windows: the tighten step
+    # must be skipped there, not crash the append
+    import os
+
+    monkeypatch.delattr(os, "fchmod")
+    f = tmp_path / "r.jsonl"
+    f.write_text("{}\n")
+    os.chmod(f, 0o640)
+    with recall._open_append_private(f) as fh:
+        fh.write("{}\n")
+    assert f.read_text() == "{}\n{}\n"
