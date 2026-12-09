@@ -1,7 +1,17 @@
 # Changelog
 
+## v1.4.19 (2026-12-09)
+Fixes a regression in v1.4.18: the `recall` command crashed on its first question. Do not use v1.4.18 for `recall`; `audit` and `watch` were not affected. The committed results (audit baseline, expected table, recall data) are unchanged.
+- `recall` (regression, v1.4.18): the resume-pass change named a local variable `grade`, which shadowed the grading function. A fresh run died with a `NameError` on the first question and a resume with a `TypeError`. The variable is gone, and the tests now run the whole ask pass (fresh run, resume, retry, completed run) with a stub worker; v1.4.18 had no test past setup.
+- `recall`: damaged lines in `recall-<mode>.jsonl` (cut short by a crash, or missing `id`/`grade`) were only tolerated by the resume pass. Retry, the final count, `summarize` and `regrade` still crashed on them. All of them now share one tolerant reader that skips such lines.
+- `recall`: a run that answered all 30 questions ended with a `NameError` (`home_file`) in its cleanup, so the home was kept and the exit code was non-zero. The cleanup now runs and the run exits cleanly (present since v1.4.15).
+- `recall`: a saved `recall-home.json` is only reused, and its home only deleted, when it names a `mk-home-*` directory directly under the temp dir. Any other path is treated as a stale pointer and left untouched.
+- Docs: the README exit-code list now names both exit-6 paths of `watch`.
+- From v1.4.19 release tags are annotated (v1.4.18 stays lightweight).
+- 8 new test cases in the recall suite. 129 unit tests passing.
+
 ## v1.4.18 (2026-12-09)
-Third-round review follow-ups (Sakti N7-N10, Muse N1/N2); the committed results (audit baseline, expected table, recall data) are unchanged.
+Review follow-ups; the committed results (audit baseline, expected table, recall data) are unchanged.
 - `recall`: resume no longer crashes when `recall-<mode>.setup.json` is corrupt or valid JSON that is not an object (a list, a bare string, a number); it is deleted with a warning and setup is redone, the same way a corrupt home pointer is handled.
 - `recall`: resume no longer dies on a damaged line in `recall-<mode>.jsonl` (a line cut short by a crash or kill, or one without `grade`/`id`). The line is skipped with a stderr count and its question is asked again.
 - `watch`: the match count was subtracted twice for a probe that is missing from the baseline and also deviates from the expected table (11 matching probes showed 10/12). It now counts matches directly; the not-in-the-baseline warning is reworded to match.
