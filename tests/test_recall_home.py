@@ -449,3 +449,74 @@ def test_kind_tally_excludes_error_rows_from_the_denominator(tmp_path):
     recall.summarize(tmp_path)
     report = (tmp_path / "RECALL_REPORT.md").read_text()
     assert "| session | 1/1 (+1 error) | 0/0 | 0/0 |" in report
+
+
+def test_completing_one_mode_drops_both_setup_states(monkeypatch, tmp_path):
+    # both modes share one SDK home; when a run completes and the home is
+    # deleted, a saved setup for the other mode would point at a thread id from
+    # that deleted home, and its questions would grade as errors
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    (tmp_path / "recall-thread.setup.json").write_text(json.dumps({"thread": "t-old"}))
+    recall.run(args)  # session mode; the stub worker answers everything
+    assert not home.exists()
+    assert not (tmp_path / "recall-thread.setup.json").exists()
+    assert not (tmp_path / "recall-session.setup.json").exists()
+
+
+def test_failed_atomic_write_leaves_no_temp_file(monkeypatch, tmp_path):
+    # a failed write used to leave a fixed-name "<file>.tmp" behind
+    p = tmp_path / "recall-session.jsonl"
+    p.write_text(json.dumps({"id": "p01", "kind": "present", "grade": "confabulated",
+                             "reply": "x", "want": [], "avoid": []}) + "\n")
+
+    def boom(*a):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(recall.os, "replace", boom)
+    with pytest.raises(OSError):
+        recall.regrade(tmp_path)
+    assert [x.name for x in tmp_path.glob("*.tmp")] == []
+
+
+def test_atomic_write_does_not_follow_a_planted_symlink(monkeypatch, tmp_path):
+    # the old fixed "<file>.tmp" name could be pre-planted as a symlink; mkstemp
+    # always creates its own unique file
+    p = tmp_path / "recall-session.jsonl"
+    p.write_text(json.dumps({"id": "p01", "kind": "present", "grade": "confabulated",
+                             "reply": "x", "want": [], "avoid": []}) + "\n")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep me")
+    (tmp_path / "recall-session.jsonl.tmp").symlink_to(outside)
+    recall.regrade(tmp_path)
+    assert outside.read_text() == "keep me"
+
+
+def test_home_pointer_save_fails_clean_without_a_partial_file(monkeypatch, tmp_path):
+    # the home pointer rewrite now goes through the atomic writer too: a failed
+    # save raises instead of leaving a truncated pointer
+    fresh = {"HOME": str(tmp_path / "mk-home-new"), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+    monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
+
+    def boom(*a):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(recall.os, "replace", boom)
+    with pytest.raises(OSError):
+        recall._load_or_make_home(tmp_path, "http://127.0.0.1:1234/v1", "m", "k")
+    assert not (tmp_path / "recall-home.json").exists()
+    assert [x.name for x in tmp_path.glob("*.tmp")] == []
+
+
+def test_home_writable_by_group_or_others_is_not_a_harness_home(monkeypatch, tmp_path):
+    import os
+    if not hasattr(os, "getuid"):
+        pytest.skip("no uid concept on this platform")
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
+    home = tmp_path / "mk-home-w"
+    home.mkdir()
+    home.chmod(0o777)
+    assert not recall._is_harness_home(home)
+    home.chmod(0o755)
+    assert recall._is_harness_home(home)
+    home.chmod(0o700)
+    assert recall._is_harness_home(home)

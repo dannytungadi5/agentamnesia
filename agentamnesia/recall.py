@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -149,10 +150,23 @@ def grade(item, reply):
 
 def _atomic_write_text(p, text):
     # a kill or full disk mid-write must not truncate the recorded answers:
-    # write a sibling temp file and rename it over the target
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(text)
-    os.replace(tmp, p)
+    # write a sibling temp file and rename it over the target. mkstemp gives a
+    # unique name (a pre-planted "<file>.tmp" symlink is never followed), the
+    # data is flushed to disk before the rename, and a failed write removes the
+    # temp file instead of leaving debris behind
+    fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=p.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, p)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def regrade(out):
@@ -178,16 +192,18 @@ def _is_harness_home(path):
     """True only for a home this harness made: tempdir/mk-home-* (never an arbitrary directory).
 
     On a shared temp dir another user can own a same-named directory, so the
-    unresolved path must be a real directory owned by this user, not a symlink.
+    unresolved path must be a real directory owned by this user, not a symlink,
+    and not writable by group or others. lstat answers all three in one call.
     """
     try:
-        raw = Path(path)
-        if raw.is_symlink():
+        st = os.lstat(path)  # one call: symlink, owner and permission bits
+        if stat.S_ISLNK(st.st_mode):
             return False
         getuid = getattr(os, "getuid", None)  # not every platform has uids
-        if getuid is not None and raw.stat().st_uid != getuid():
-            return False
-        p = raw.resolve()
+        if getuid is not None:
+            if st.st_uid != getuid() or stat.S_IMODE(st.st_mode) & 0o022:
+                return False
+        p = Path(path).resolve()
         return p.name.startswith("mk-home-") and p.parent == Path(tempfile.gettempdir()).resolve()
     except (OSError, ValueError, TypeError, RuntimeError):
         return False
@@ -235,14 +251,14 @@ def _load_or_make_home(out, base_url, model, key):
             # the capture server port changes every run, so repoint the saved config
             cfg = om / ".openminion" / "agents.json"
             txt = re.sub(r"http://127\.0\.0\.1:\d+/v1", base_url, cfg.read_text())
-            cfg.write_text(txt)
+            _atomic_write_text(cfg, txt)
             return env
         except (OSError, ValueError, KeyError, TypeError, RuntimeError):
             # RuntimeError: realpath raises it on a symlink loop (Python < 3.13)
             home_file.unlink(missing_ok=True)  # stale or unreadable pointer: start fresh
     env = make_home(base_url, model, key)
     saved = {k: env[k] for k in ("HOME", "OPENMINION_HOME", "PATH")}
-    home_file.write_text(json.dumps(saved))
+    _atomic_write_text(home_file, json.dumps(saved))
     return env
 
 
@@ -288,7 +304,7 @@ def run(args):
         a = run_worker(env, session, SETUP1)
         b = run_worker(env, session, SETUP2, a.get("thread_id")) if args.mode == "thread" else run_worker(env, session, SETUP2)
         st = dict(thread=b.get("thread_id") or a.get("thread_id"), setup_reply=[a.get("reply"), b.get("reply")])
-        state.write_text(json.dumps(st))
+        _atomic_write_text(state, json.dumps(st))
         print("setup done:", st["setup_reply"])
     if args.mode == "thread" and not st.get("thread"):
         # a failed setup was persisted as if it succeeded: thread mode would run
@@ -368,6 +384,11 @@ def run(args):
         home_file.unlink(missing_ok=True)
         if _is_harness_home(env["HOME"]):
             shutil.rmtree(env["HOME"], ignore_errors=True)
+        # both modes share the home, so the thread ids in the saved setup states
+        # die with it: drop both, or the next run of the other mode asks its
+        # questions against a deleted home and grades the errors
+        for m in ("session", "thread"):
+            (out / f"recall-{m}.setup.json").unlink(missing_ok=True)
 
 
 def _load_rows(p, warn=False):

@@ -8,3 +8,4 @@ out*/*.setup.json
 out*/recall-home.json
 video/
 *.egg-info/
+out*/*.tmp
