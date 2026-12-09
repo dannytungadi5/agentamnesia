@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.4.21 (2026-12-09)
+Review follow-ups in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` code are untouched; the CI now tests two Python versions.
+- `recall`: a saved `recall-home.json` with a non-string `OPENMINION_HOME` (a number, null, a list) or an unresolvable one (a symlink loop) crashed every run with `TypeError`/`RuntimeError` until the file was removed by hand: those paths were checked outside the stale-pointer `except`. Both now fall back to a fresh home, and the bad pointer is replaced.
+- `recall`: a `mk-home-*` directory in a shared temp dir is now trusted only when it is owned by the current user and is not a symlink. A same-named directory owned by someone else is treated as stale instead of being reused, rewritten and deleted on completion.
+- `recall`: the two result-file rewrites (`regrade`, and the merge after the guard-refusal retry pass) now write a sibling temp file and rename it over the target; a kill or full disk mid-write no longer truncates the recorded answers.
+- `recall`: the per-kind tally in the recall report no longer counts error rows in its denominator (`1/1 (+1 error)` instead of `1/2`).
+- Docs: the README documents `AGENTAMNESIA_ONLY` and that error rows are asked again on resume.
+- CI: the audit workflow tests on Python 3.11 and 3.13.
+- 10 new test cases (one misleading test name corrected). 147 unit tests passing.
+
 ## v1.4.20 (2026-12-09)
 Hardening and edge cases in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
 - `recall`: a saved `recall-home.json` is now trusted for its two paths only. `OPENMINION_HOME` must be `<HOME>/om`, and the worker environment is rebuilt from the allowlist instead of taken from the file (extra keys and a custom `PATH` in the file are ignored). A pointer that fails either check is treated as stale. Before, a crafted pointer could make a run rewrite the base URL in an OpenMinion config outside the harness home.

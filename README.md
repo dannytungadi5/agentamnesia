@@ -52,6 +52,7 @@ Real-model recall (any OpenAI-compatible endpoint, key from env only):
 export AGENTAMNESIA_BASE_URL=https://your-endpoint/v1
 export AGENTAMNESIA_MODEL=your-model
 export AGENTAMNESIA_API_KEY=...        # never commit this
+export AGENTAMNESIA_ONLY=present,trap  # optional: run only these question kinds (present, updated, trap)
 python -m agentamnesia.cli recall --mode session --budget 90   # resumable, rerun until 30/30
 python -m agentamnesia.cli recall --mode thread  --budget 90
 ```
@@ -90,7 +91,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 
 ## Error handling
 
-- Model or endpoint down: the capture server fails the turn, the question is graded `error` (not wrong), and the run can be resumed: answered questions are skipped on the next invocation.
+- Model or endpoint down: the capture server fails the turn, the question is graded `error` (not wrong), and the run can be resumed: answered questions are skipped on the next invocation, and error rows are asked again.
 - SDK errors (timeouts, `RuntimeSessionTurnBusyError`): recorded as `error` with the message in the JSONL, run stays resumable.
 - Budget exhausted: `--budget` stops starting new questions; rerun the same command to continue.
 - SDK freshness-guard refusals ("missing live-data evidence") are bucketed separately as `guard_refusal`, never counted as correct or confabulated. A guard-refused question is re-asked once with a reworded prompt (`retried: true` in the JSONL) and is re-asked again if the run is resumed before any retry happened; the report shows the refusal rate before and after the retry.
