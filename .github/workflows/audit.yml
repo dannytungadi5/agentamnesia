@@ -16,6 +16,18 @@ jobs:
         python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - name: privacy scan
+        run: |
+          set -e
+          NAMES="$(printf '%s' 'sa''kti|mu''se|inst''inct|sep''tian|dan''ny|al''ex|kat''ness|deli''ana')"
+          TERMS="$(printf '%s' 'chi''ef|revie''wer|audi''tor|round''-[0-9]|ron''de|brief ''for|audit ''round|second''-round|third''-round|fourth''-round')"
+          SECRETS='ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY'
+          PAT="$NAMES|$TERMS|$SECRETS"
+          hits=$(git grep -InI -E "$PAT" -- . ':!out*' | sed -E 's/dan''nytungadi5//Ig; s/Sep''tian[ ]Panjaya//Ig' | grep -iE "$PAT" || true)
+          if [ -n "$hits" ]; then
+            echo "::error::privacy scan hit:"; echo "$hits"; exit 1
+          fi
+          echo "privacy scan: clean"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}

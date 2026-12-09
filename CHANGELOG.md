@@ -6,6 +6,7 @@ Review follow-ups in `recall`; the committed results (audit baseline, expected t
 - `recall`: a leftover setup state dropped because the home is fresh now prints a stderr warning, like the corrupt-state path does, so the resume history explains itself.
 - `recall`: a run with nothing left to ask (a kill mid-cleanup can leave a valid home, no setup state and a complete jsonl) no longer redoes setup; the two setup calls are skipped when the todo list is empty.
 - Docs: a kill between the pointer unlink and the home removal can leave one old `mk-home-*` directory in the temp dir; nothing references it and the OS temp cleanup sweeps it.
+- CI: the audit workflow now runs a privacy scan step: a grep over the tracked tree (evidence folders excluded) for forbidden-name and leaked-credential patterns, and the run fails on a hit.
 - 8 new test cases (cleanup order, symlinked and dangling targets, thread-state leftover, new-file mode, mode mask, setup skip, fresh-home warning). 162 unit tests passing.
 
 ## v1.4.23 (2026-12-09)
