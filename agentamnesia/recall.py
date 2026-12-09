@@ -175,6 +175,10 @@ def _load_or_make_home(out, base_url, model, key):
     if home_file.exists():
         try:
             env = json.loads(home_file.read_text())
+            if not isinstance(env, dict):
+                # valid JSON that is not an object (a list, a bare string, a number)
+                # would crash on env.update below; treat it like a corrupt pointer
+                raise ValueError("recall-home.json does not hold an object")
             env.update(OPENAI_COMPATIBLE_API_KEY=key)
             # the capture server port changes every run, so repoint the saved config
             cfg = Path(env["OPENMINION_HOME"]) / ".openminion" / "agents.json"
@@ -216,6 +220,12 @@ def run(args):
         st = dict(thread=b.get("thread_id") or a.get("thread_id"), setup_reply=[a.get("reply"), b.get("reply")])
         state.write_text(json.dumps(st))
         print("setup done:", st["setup_reply"])
+    if args.mode == "thread" and not st.get("thread"):
+        # a failed setup was persisted as if it succeeded: thread mode would run
+        # without a thread id and silently measure session behavior labelled
+        # "thread". Drop the bad state so the next run redoes setup instead.
+        state.unlink(missing_ok=True)
+        raise SystemExit("recall thread setup produced no thread id; deleted the stale setup state, re-run to retry setup")
     thread = st["thread"] if args.mode == "thread" else None
     todo = [q for q in questions() if q["id"] not in done]
     only = os.environ.get("AGENTAMNESIA_ONLY", "")

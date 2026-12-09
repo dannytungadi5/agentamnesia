@@ -68,11 +68,16 @@ def make_home(base_url: str, model: str, api_key: str = "dummy") -> dict:
         "PATH": f"{BIN}:{env.get('PATH', '')}",
     })
     (home / "om").mkdir()
-    r = subprocess.run(
-        [str(BIN / "openminion"), "setup", "--no-chat", "--provider", "custom-openai-compatible",
-         "--base-url", base_url, "--model", model, "--api-format", "openai-compatible"],
-        env=env, capture_output=True, text=True, timeout=60,
-    )
+    try:
+        r = subprocess.run(
+            [str(BIN / "openminion"), "setup", "--no-chat", "--provider", "custom-openai-compatible",
+             "--base-url", base_url, "--model", model, "--api-format", "openai-compatible"],
+            env=env, capture_output=True, text=True, timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        # a timed-out setup must not leak the fresh home (it bypasses the audit sweep)
+        shutil.rmtree(home, ignore_errors=True)
+        raise RuntimeError("openminion setup timed out after 60s")
     if r.returncode != 0:
         shutil.rmtree(home, ignore_errors=True)
         raise RuntimeError("openminion setup failed: " + r.stdout[-300:] + r.stderr[-300:])

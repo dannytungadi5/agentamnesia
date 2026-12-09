@@ -97,6 +97,39 @@ def test_run_all_stops_spawned_daemons_and_sweeps_home_skeletons(monkeypatch, tm
                       ("rmtree", str(home))]   # skeleton sweep after the stop
 
 
+def test_make_home_setup_timeout_removes_the_fresh_home(monkeypatch, tmp_path):
+    # a timed-out `openminion setup` used to leak the fresh home (it bypassed the sweep)
+    home = tmp_path / "mk-home-x"
+    home.mkdir()
+    monkeypatch.setattr(env.tempfile, "mkdtemp", lambda prefix="": str(home))
+
+    def fake_run(*a, **k):
+        raise subprocess.TimeoutExpired("openminion", 60)
+
+    monkeypatch.setattr(env.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError, match="timed out"):
+        env.make_home("http://127.0.0.1:1/v1", "m")
+    assert not home.exists()
+
+
+def test_daemon_cleanup_tolerates_missing_psutil(monkeypatch):
+    # psutil comes in transitively via the SDK; without it daemon cleanup must be a no-op
+    import builtins
+    import sys
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *a, **k):
+        if name == "psutil":
+            raise ImportError("No module named 'psutil'")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    monkeypatch.delitem(sys.modules, "psutil", raising=False)
+    assert probes._daemon_pids() == set()
+    assert probes._stop_daemons({12345}) is None
+
+
 def _results(**over):
     base = dict(expected.EXPECTED)
     base.update(over)
@@ -160,3 +193,24 @@ def test_watch_unknown_simulate_id_exits_6(monkeypatch, tmp_path, capsys):
     assert code == exitcodes.EXIT_USAGE
     assert "unknown probe id P999" in capsys.readouterr().err
     assert not (tmp_path / "L.md").exists()
+
+
+def test_watch_simulate_id_without_a_result_row_exits_6(monkeypatch, tmp_path, capsys):
+    # the id is known but produced no result row: the flip used to be a silent no-op
+    res = [r for r in _results() if r["id"] != "P3"]
+    _write_baseline(tmp_path, res)
+    _patch(monkeypatch, res)
+    code = watch.run(out_dir=str(tmp_path), log_path=str(tmp_path / "L.md"), simulate="P3")
+    assert code == exitcodes.EXIT_USAGE
+    assert "no result row" in capsys.readouterr().err
+    assert not (tmp_path / "L.md").exists()
+
+
+def test_watch_warns_when_a_probe_is_not_in_the_baseline(monkeypatch, tmp_path, capsys):
+    # a probe missing from the baseline used to vanish from the match count silently
+    res = _results()
+    _write_baseline(tmp_path, res)
+    _patch(monkeypatch, res + [dict(id="P99", status="PASS", evidence={})])
+    code = watch.run(out_dir=str(tmp_path), log_path=str(tmp_path / "L.md"))
+    assert code == exitcodes.EXIT_DEVIATION  # an unknown probe also deviates from EXPECTED
+    assert "1 probe(s) not in the baseline (P99)" in capsys.readouterr().err

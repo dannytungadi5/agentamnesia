@@ -44,3 +44,41 @@ def test_resume_with_corrupt_home_file_falls_back(monkeypatch, tmp_path):
     monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
     env = recall._load_or_make_home(tmp_path, "http://127.0.0.1:1234/v1", "m", "k")
     assert env["HOME"] == fresh["HOME"]
+
+
+@pytest.mark.parametrize("payload", ['[1, 2]', '"text"', '42'])
+def test_resume_with_non_object_home_file_falls_back(monkeypatch, tmp_path, payload):
+    # valid JSON that is not an object used to crash resume with AttributeError
+    # on env.update; it is treated like a corrupt pointer instead
+    (tmp_path / "recall-home.json").write_text(payload)
+    fresh = {"HOME": str(tmp_path / "fresh"), "OPENMINION_HOME": str(tmp_path / "fresh" / "om"),
+             "PATH": "/usr/bin", "OPENAI_COMPATIBLE_API_KEY": "k"}
+    monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
+    env = recall._load_or_make_home(tmp_path, "http://127.0.0.1:1234/v1", "m", "k")
+    assert env["HOME"] == fresh["HOME"]
+
+
+def test_thread_setup_without_thread_id_is_not_persisted_as_success(monkeypatch, tmp_path):
+    # a failed setup used to be persisted as if it succeeded: thread mode would
+    # run without a thread id and silently measure session behavior labelled
+    # "thread". The bad state is deleted and the run exits instead.
+    import argparse
+
+    class _Srv:
+        base_url = "http://127.0.0.1:1/v1"
+
+        def start(self):
+            return self
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(recall, "CaptureServer", lambda **kw: _Srv())
+    monkeypatch.setattr(recall, "_load_or_make_home", lambda *a: {"HOME": str(tmp_path)})
+    monkeypatch.setattr(recall, "run_worker", lambda *a, **kw: {})  # setup fails: no reply, no thread_id
+    monkeypatch.setenv("AGENTAMNESIA_API_KEY", "k")
+    args = argparse.Namespace(out=str(tmp_path), mode="thread",
+                              base_url="http://127.0.0.1:1/v1", model="m", budget=999)
+    with pytest.raises(SystemExit, match="no thread id"):
+        recall.run(args)
+    assert not (tmp_path / "recall-thread.setup.json").exists()

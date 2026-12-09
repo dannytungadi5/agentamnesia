@@ -68,8 +68,12 @@ def test_watch_unknown_simulate_id_validates_before_probe_run(monkeypatch, tmp_p
 
 
 def test_semver_key_warns_on_unparseable_version(capsys):
+    watch._semver_warned.clear()
     assert watch._semver_key("0.1.26.post1") == (-1, -1, -1, -1, -1)
     assert "cannot parse version" in capsys.readouterr().err
+    # the key is computed in both the outcome and exit paths; warn once per value
+    watch._semver_key("0.1.26.post1")
+    assert capsys.readouterr().err == ""
     # strict shapes still order correctly: a pre-release sorts below its release
     assert watch._semver_key("0.1.26rc1") < watch._semver_key("0.1.26")
     assert watch._semver_key("0.1.26") < watch._semver_key("0.1.27")

@@ -291,7 +291,10 @@ def _flag_unusable(r, srv):
 
 def _daemon_pids():
     """PIDs of live `openminion daemon serve` processes (best effort, cleanup only)."""
-    import psutil  # SDK dependency (its daemon_stop uses it); not declared separately
+    try:
+        import psutil  # pinned transitively via the SDK in requirements.txt, not declared directly
+    except ImportError:
+        return set()  # without psutil there is no daemon detection; treat as nothing to stop
     pids = set()
     try:
         for p in psutil.process_iter(["cmdline"]):
@@ -308,7 +311,10 @@ def _daemon_pids():
 
 def _stop_daemons(pids):
     """Terminate the given daemon PIDs, best effort. Never fails the probe run."""
-    import psutil
+    try:
+        import psutil
+    except ImportError:
+        return
     for pid in pids:
         try:
             psutil.Process(pid).terminate()
