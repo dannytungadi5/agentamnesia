@@ -21,7 +21,8 @@ def test_resume_with_stale_home_pointer_falls_back_to_fresh_home(monkeypatch, tm
 
 
 def test_resume_reuses_and_repoints_an_existing_home(monkeypatch, tmp_path):
-    home = tmp_path / "h"
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path))
+    home = tmp_path / "mk-home-h"
     cfg = home / "om" / ".openminion" / "agents.json"
     cfg.parent.mkdir(parents=True)
     cfg.write_text('{"base_url": "http://127.0.0.1:9999/v1"}')
@@ -123,3 +124,133 @@ def test_resume_skips_unreadable_result_lines(monkeypatch, tmp_path, capsys):
         good + "\n" + '{"id": "q2", "gra' + "\n" + json.dumps({"id": "q3"}) + "\n\n" + "[1]\n")
     _run_thread_with_failing_setup(monkeypatch, tmp_path)
     assert "skipped 3 unreadable line(s)" in capsys.readouterr().err
+
+
+# --- v1.4.19: ask pass, tolerant reader, run completion, home pointer validation ---
+
+class _Srv:
+    base_url = "http://127.0.0.1:1/v1"
+
+    def start(self):
+        return self
+
+    def stop(self):
+        pass
+
+
+def _stub_run(monkeypatch, tmp_path, mode="session", reply="I do not know", home=None):
+    import argparse
+
+    home = home or (tmp_path / "mk-home-run")
+    home.mkdir(exist_ok=True)
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(home.parent))
+    monkeypatch.setattr(recall, "CaptureServer", lambda **kw: _Srv())
+    monkeypatch.setattr(recall, "_load_or_make_home", lambda *a: {"HOME": str(home)})
+    calls = []
+
+    def worker(env, session, prompt, thread=None):
+        calls.append(prompt)
+        return {"reply": reply, "thread_id": "t1"}
+
+    monkeypatch.setattr(recall, "run_worker", worker)
+    monkeypatch.setenv("AGENTAMNESIA_API_KEY", "k")
+    args = argparse.Namespace(out=str(tmp_path), mode=mode,
+                              base_url="http://127.0.0.1:1/v1", model="m", budget=999)
+    return args, home, calls
+
+
+def test_fresh_run_asks_every_question_and_cleans_up(monkeypatch, tmp_path):
+    # v1.4.18 crashed on the first question (a local `grade` shadowed the grader); and
+    # the final cleanup raised NameError on home_file even in a perfect run
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    (tmp_path / "recall-home.json").write_text("{}")
+    recall.run(args)
+    rows = recall._load_rows(tmp_path / "recall-session.jsonl")
+    assert len(rows) == 30 and all(r["grade"] for r in rows)
+    assert not home.exists()                                  # home removed
+    assert not (tmp_path / "recall-home.json").exists()        # pointer removed
+    assert (tmp_path / "RECALL_REPORT.md").exists()
+
+
+def test_resume_over_partial_results_asks_only_the_rest(monkeypatch, tmp_path):
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    qs = recall.questions()
+    first = qs[0]
+    (tmp_path / "recall-session.jsonl").write_text(
+        json.dumps(dict(first, reply="x", grade="missing")) + "\n")
+    recall.run(args)
+    assert len(calls) - 2 == 29  # minus the two setup turns
+    assert len(recall._load_rows(tmp_path / "recall-session.jsonl")) == 30
+
+
+def test_resume_over_damaged_file_survives_the_whole_run(monkeypatch, tmp_path, capsys):
+    # the damaged-line fix must hold past the resume pass: retry pass, count and summary read the file too
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    good = dict(recall.questions()[0], reply="x", grade="missing")
+    (tmp_path / "recall-session.jsonl").write_text(
+        json.dumps(good) + "\n" + '{"id": "q2", "gra' + "\n" + json.dumps({"id": "nograde"}) + "\n")
+    recall.run(args)
+    assert len(recall._load_rows(tmp_path / "recall-session.jsonl")) == 30
+    assert "skipped 2 unreadable line(s)" in capsys.readouterr().err
+
+
+def test_resume_reasks_an_unretried_guard_refusal(monkeypatch, tmp_path):
+    args, home, calls = _stub_run(monkeypatch, tmp_path)
+    refused = dict(recall.questions()[0], reply="refused", grade="guard_refusal")
+    (tmp_path / "recall-session.jsonl").write_text(json.dumps(refused) + "\n")
+    recall.run(args)
+    row = [r for r in recall._load_rows(tmp_path / "recall-session.jsonl") if r["id"] == refused["id"]][0]
+    assert row["grade"] != "guard_refusal"
+    assert len(calls) - 2 == 30  # the refused question is asked again on resume
+
+
+def test_load_rows_skips_unreadable_lines_last_write_wins(tmp_path):
+    p = tmp_path / "r.jsonl"
+    p.write_text("\n".join([
+        json.dumps({"id": "a", "grade": "missing"}),
+        '{"id": "b", "gra',
+        json.dumps({"id": "c"}),
+        "[1]",
+        "",
+        json.dumps({"id": "a", "grade": "correct"}),
+    ]) + "\n")
+    rows = recall._load_rows(p)
+    assert [(r["id"], r["grade"]) for r in rows] == [("a", "correct")]
+
+
+def test_summarize_and_regrade_tolerate_a_damaged_file(tmp_path):
+    q = recall.questions()[0]
+    (tmp_path / "recall-session.jsonl").write_text(
+        json.dumps(dict(q, reply="I do not know", grade="missing")) + "\n" + '{"id": "z", "gr' + "\n")
+    recall.summarize(tmp_path)
+    recall.regrade(tmp_path)
+    assert (tmp_path / "RECALL_REPORT.md").exists()
+
+
+def test_home_pointer_outside_tempdir_is_ignored_and_its_dir_untouched(monkeypatch, tmp_path):
+    # a pointer naming a directory the harness did not make must never be reused or deleted
+    victim = tmp_path / "precious"
+    (victim / "om" / ".openminion").mkdir(parents=True)
+    (victim / "om" / ".openminion" / "agents.json").write_text('{"base_url": "http://127.0.0.1:9/v1"}')
+    (victim / "keep.txt").write_text("data")
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "recall-home.json").write_text(json.dumps(
+        {"HOME": str(victim), "OPENMINION_HOME": str(victim / "om"), "PATH": "/usr/bin"}))
+    fresh = {"HOME": str(tmp_path / "mk-home-new"), "OPENMINION_HOME": "x", "PATH": "/usr/bin"}
+    monkeypatch.setattr(recall.tempfile, "gettempdir", lambda: str(tmp_path / "sys-tmp"))
+    monkeypatch.setattr(recall, "make_home", lambda *a: dict(fresh))
+    env = recall._load_or_make_home(out, "http://127.0.0.1:1234/v1", "m", "k")
+    assert env["HOME"] == fresh["HOME"]
+    assert (victim / "keep.txt").read_text() == "data"
+    assert "9/v1" in (victim / "om" / ".openminion" / "agents.json").read_text()  # config not rewritten
+
+
+def test_completed_run_never_deletes_a_non_harness_home(monkeypatch, tmp_path):
+    keep = tmp_path / "not-a-harness-home"
+    keep.mkdir()
+    (keep / "keep.txt").write_text("data")
+    args, _home, _calls = _stub_run(monkeypatch, tmp_path)
+    monkeypatch.setattr(recall, "_load_or_make_home", lambda *a: {"HOME": str(keep)})
+    recall.run(args)
+    assert (keep / "keep.txt").exists()

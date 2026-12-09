@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -153,7 +154,7 @@ def regrade(out):
         p = Path(out) / f"recall-{mode}.jsonl"
         if not p.exists():
             continue
-        rows = _load_rows(p)
+        rows = _load_rows(p, warn=True)
         for r in rows:
             if r.get("reply") and r["grade"] != "error":
                 r["grade"] = grade(r, r["reply"])
@@ -163,6 +164,15 @@ def regrade(out):
     if old.exists():
         old.rename(Path(out) / "RECALL_REPORT.pre-regrade.md")
     summarize(out)
+
+
+def _is_harness_home(path):
+    """True only for a home this harness made: tempdir/mk-home-* (never an arbitrary directory)."""
+    try:
+        p = Path(path).resolve()
+        return p.name.startswith("mk-home-") and p.parent == Path(tempfile.gettempdir()).resolve()
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return False
 
 
 def _load_or_make_home(out, base_url, model, key):
@@ -180,6 +190,10 @@ def _load_or_make_home(out, base_url, model, key):
                 # valid JSON that is not an object (a list, a bare string, a number)
                 # would crash on env.update below; treat it like a corrupt pointer
                 raise ValueError("recall-home.json does not hold an object")
+            if not _is_harness_home(env.get("HOME", "")):
+                # the pointer must name a home this harness made; anything else is
+                # treated as stale (the directory it names is never touched)
+                raise ValueError("recall-home.json does not point at a harness home")
             env.update(OPENAI_COMPATIBLE_API_KEY=key)
             # the capture server port changes every run, so repoint the saved config
             cfg = Path(env["OPENMINION_HOME"]) / ".openminion" / "agents.json"
@@ -199,27 +213,12 @@ def run(args):
     out.mkdir(parents=True, exist_ok=True)
     f = out / f"recall-{args.mode}.jsonl"
     state = out / f"recall-{args.mode}.setup.json"
+    home_file = out / "recall-home.json"
     done = set()
     if f.exists():
-        skipped = 0
-        for l in f.read_text().splitlines():
-            if not l.strip():
-                continue
-            try:
-                r0 = json.loads(l)
-                grade, rid = r0["grade"], r0["id"]
-            except (ValueError, KeyError, TypeError):
-                # a line cut short by a crash or kill, or one without grade/id: the
-                # question is simply asked again instead of killing the resume
-                skipped += 1
-                continue
-            # guard-refused rows that were never retried are re-asked on resume
-            if grade == "guard_refusal" and not r0.get("retried"):
-                continue
-            done.add(rid)
-        if skipped:
-            print("recall: warning: skipped {} unreadable line(s) in {}; those questions are asked again".format(
-                skipped, f.name), file=sys.stderr)
+        # guard-refused rows that were never retried are re-asked on resume
+        done = {r["id"] for r in _load_rows(f, warn=True)
+                if not (r["grade"] == "guard_refusal" and not r.get("retried"))}
     key = os.environ.get("AGENTAMNESIA_API_KEY", "")
     if not (args.base_url and args.model and key):
         raise SystemExit("set AGENTAMNESIA_BASE_URL, AGENTAMNESIA_MODEL and AGENTAMNESIA_API_KEY")
@@ -315,15 +314,29 @@ def run(args):
         # fully answered: the SDK home and its pointer are no longer needed.
         # An interrupted run keeps both so the next invocation can resume.
         home_file.unlink(missing_ok=True)
-        shutil.rmtree(env["HOME"], ignore_errors=True)
+        if _is_harness_home(env["HOME"]):
+            shutil.rmtree(env["HOME"], ignore_errors=True)
 
 
-def _load_rows(p):
-    # one row per question id, last write wins (retries rewrite their row)
+def _load_rows(p, warn=False):
+    # one row per question id, last write wins (retries rewrite their row).
+    # Every consumer of the jsonl shares this tolerant reader: a line cut short by a
+    # crash or kill, or a row without id/grade, is skipped (its question is asked again
+    # on resume) instead of killing the run.
     rows = {}
-    for l in p.read_text().splitlines():
-        r = json.loads(l)
-        rows[r["id"]] = r
+    skipped = 0
+    for l in Path(p).read_text().splitlines():
+        if not l.strip():
+            continue
+        try:
+            r = json.loads(l)
+            rid, _ = r["id"], r["grade"]
+        except (ValueError, KeyError, TypeError):
+            skipped += 1
+            continue
+        rows[rid] = r
+    if skipped and warn:
+        print("recall: warning: skipped {} unreadable line(s) in {}".format(skipped, Path(p).name), file=sys.stderr)
     return list(rows.values())
 
 
@@ -345,7 +358,7 @@ def summarize(out):
         label = f"{answered} answered" + (f", {c['error']} error" if c["error"] else "")
         lines.append(f"| {mode} ({label}) | {c['correct']} | {c['confabulated']} | {c['missing']} | {c['guard_refusal']} | {c['error']} |")
         for k in ("present", "updated", "trap"):
-            kr = [r for r in rows if r["kind"] == k]
+            kr = [r for r in rows if r.get("kind") == k]
             kinds[(mode, k)] = f"{sum(1 for r in kr if r['grade']=='correct')}/{len(kr)}"
     for mode in ("session", "thread"):
         p = Path(out) / f"recall-{mode}.jsonl"
