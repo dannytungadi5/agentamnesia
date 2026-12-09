@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.24 (2026-12-09)
+Review follow-ups in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
+- `recall`: a new file written by `_atomic_write_text` keeps the private mkstemp mode (0600) instead of `0o666 & ~umask`; the umask-reading helper (Linux-only) is gone. An existing target still keeps its own permission bits, now masked to `0o777` so setuid/setgid/sticky bits are not carried over.
+- `recall`: a leftover setup state dropped because the home is fresh now prints a stderr warning, like the corrupt-state path does, so the resume history explains itself.
+- `recall`: a run with nothing left to ask (a kill mid-cleanup can leave a valid home, no setup state and a complete jsonl) no longer redoes setup; the two setup calls are skipped when the todo list is empty.
+- Docs: a kill between the pointer unlink and the home removal can leave one old `mk-home-*` directory in the temp dir; nothing references it and the OS temp cleanup sweeps it.
+- 8 new test cases (cleanup order, symlinked and dangling targets, thread-state leftover, new-file mode, mode mask, setup skip, fresh-home warning). 162 unit tests passing.
+
 ## v1.4.23 (2026-12-09)
 Review follow-ups in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
 - `recall`: a fresh SDK home is no longer paired with a leftover setup state. When a home vanished (OS temp cleanup, a reboot) while `recall-<mode>.setup.json` survived, the next run made a fresh home but skipped setup, and all 30 questions were graded without the setup facts: silently in session mode, and as error rows that never recovered in thread mode. A fresh home now drops both modes' saved setup states, so setup is redone.
