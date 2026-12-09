@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.4.18 (2026-12-09)
+Third-round review follow-ups (Sakti N7-N10, Muse N1/N2); the committed results (audit baseline, expected table, recall data) are unchanged.
+- `recall`: resume no longer crashes when `recall-<mode>.setup.json` is corrupt or valid JSON that is not an object (a list, a bare string, a number); it is deleted with a warning and setup is redone, the same way a corrupt home pointer is handled.
+- `recall`: resume no longer dies on a damaged line in `recall-<mode>.jsonl` (a line cut short by a crash or kill, or one without `grade`/`id`). The line is skipped with a stderr count and its question is asked again.
+- `watch`: the match count was subtracted twice for a probe that is missing from the baseline and also deviates from the expected table (11 matching probes showed 10/12). It now counts matches directly; the not-in-the-baseline warning is reworded to match.
+- `env`: `make_home` leaked its fresh home when `openminion` was missing or not executable (an `OSError` bypassed the timeout cleanup). The home is removed and a `RuntimeError` raised.
+- `probes`: when psutil is not installed the daemon cleanup is skipped with a one-time stderr note instead of silently.
+- Docs: exit 6 of `watch` has two paths (unknown `--simulate-change` id, or a known id with no result row); `exitcodes.py` and the `watch` docstring now say so.
+- 9 new test cases. 121 unit tests passing.
+
 ## v1.4.17 (2026-12-09)
 Second-round review follow-ups; the committed results (audit baseline, expected table, recall data) are unchanged.
 - `recall`: resume no longer crashes with AttributeError when `recall-home.json` holds valid JSON that is not an object (a list, a bare string, a number); it is treated like a corrupt pointer and a fresh home is made.
