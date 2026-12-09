@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.4.23 (2026-12-09)
+Review follow-ups in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
+- `recall`: a fresh SDK home is no longer paired with a leftover setup state. When a home vanished (OS temp cleanup, a reboot) while `recall-<mode>.setup.json` survived, the next run made a fresh home but skipped setup, and all 30 questions were graded without the setup facts: silently in session mode, and as error rows that never recovered in thread mode. A fresh home now drops both modes' saved setup states, so setup is redone.
+- `recall`: the completion cleanup now deletes the setup states first, then the home pointer, then the home; a kill anywhere in that sequence leaves at worst a home with no state, and setup simply reruns.
+- `recall`: `_atomic_write_text` keeps the target file's permission bits across a rewrite (the mkstemp 0600 used to replace the old mode). A new file gets `0o666 & ~umask` where the umask is readable, else a private default.
+- `recall`: noted behavior around atomic writes - a rewrite onto a symlinked target replaces the symlink with a regular file (the link target is untouched), a planted `<file>.tmp` symlink is ignored and left in place, and a SIGKILL between the temp write and the rename can leave an orphan `*.tmp` in a custom `--out` directory.
+- Tests: the home fixtures are chmodded to 0700, so the suite no longer depends on the ambient umask (a restrictive umask such as 0007 made the group-writable fixture homes trip the home ownership/mode check).
+- 2 new test cases. 154 unit tests passing.
+
 ## v1.4.22 (2026-12-09)
 Review follow-ups in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
 - `recall`: completing one mode deleted the shared SDK home while the other mode's saved setup state still pointed at a thread id from that home, so the next run of that mode asked its questions against a deleted home and graded the errors. Both saved setup states are now removed when the home is, and the next run redoes setup.
