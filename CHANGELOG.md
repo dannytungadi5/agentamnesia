@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.4.22 (2026-12-09)
+Review follow-ups in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` are untouched.
+- `recall`: completing one mode deleted the shared SDK home while the other mode's saved setup state still pointed at a thread id from that home, so the next run of that mode asked its questions against a deleted home and graded the errors. Both saved setup states are now removed when the home is, and the next run redoes setup.
+- `recall`: `_atomic_write_text` now creates its temp file with `mkstemp` (a unique name, so a pre-planted `<file>.tmp` symlink is never followed), flushes and fsyncs before the rename, and removes the temp file when the write fails instead of leaving debris.
+- `recall`: the three remaining rewrites (the `agents.json` port repoint, the home pointer, the setup state) now use the same atomic write; a kill mid-write can no longer truncate them. A truncated `agents.json` had no recovery path.
+- `recall`: `_is_harness_home` now uses a single `lstat` for the symlink, owner and permission checks, and rejects a home writable by group or others.
+- Docs: the README CI line names both matrix versions (3.11 and 3.13), and the upstream PR #1041 status now reads merged.
+- `.gitignore`: `out*/*.tmp`.
+- 5 new test cases. 152 unit tests passing.
+
 ## v1.4.21 (2026-12-09)
 Review follow-ups in `recall`; the committed results (audit baseline, expected table, recall data) are unchanged. `audit` and `watch` code are untouched; the CI now tests two Python versions.
 - `recall`: a saved `recall-home.json` with a non-string `OPENMINION_HOME` (a number, null, a list) or an unresolvable one (a symlink loop) crashed every run with `TypeError`/`RuntimeError` until the file was removed by hand: those paths were checked outside the stale-pointer `except`. Both now fall back to a fresh home, and the bad pointer is replaced.
