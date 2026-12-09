@@ -34,6 +34,8 @@ Python 3.11+ (the OpenMinion SDK requires it; 3.10 does not work).
 
 Known limitation: the capture server buffers full upstream responses, so streaming (SSE) endpoints are recorded after the final chunk, not token by token.
 
+The SDK auto-starts `openminion daemon serve` (port 18789) on the first `Agent` use and never stops it; one daemon serves every probe of a run. `audit` and `watch` stop daemons spawned during the run when it ends (a daemon that was already running is left alone) and sweep the empty home skeleton a lingering daemon re-creates after the per-probe cleanup. A live `recall` run keeps its home for resume, so one daemon can outlive it until the next run or a manual `openminion daemon stop`.
+
 ## Quick start
 
 ```bash

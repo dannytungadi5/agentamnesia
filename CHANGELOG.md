@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.4.16 (2026-12-09)
+Code review follow-ups; the committed results (audit baseline, expected table, recall data) are unchanged.
+- `recall`: resume no longer crashes with a traceback when the saved `recall-home.json` points at a home the OS already cleaned (temp dirs do not survive reboots); it falls back to a fresh home. A corrupt pointer file is handled the same way.
+- `watch`: `--simulate-change` validates the probe id before the probe run, so an unknown id exits 6 in milliseconds instead of after the full stub suite.
+- `watch`: `_semver_key` no longer fails silent: a PyPI or installed version outside `X.Y.Z[a|b|rcN]` (for example `0.1.26.post1`) sorted below every release and could never trigger exit 2. It now prints a warning.
+- `probes`: the worker subprocess timeout moves from 180 s to 240 s. One worker can run two turns of up to 100 s each (P2) plus SDK setup, so a slow live run could be cut mid-turn and surface as a probe ERROR. Stub mode is unaffected.
+- `probes`: daemons spawned during a run are now stopped when the run ends (a daemon that was already running is left alone), and the home skeleton a lingering daemon re-creates after the per-probe cleanup is swept. The SDK auto-starts `openminion daemon serve` (port 18789) on the first `Agent` use and never stops it; a lingering daemon held the deleted home's files open and re-created one empty ~300 KB home skeleton under its configured path when later workers connected through it (residual of the v1.4.15 temp-home fix).
+- `capture`: a request body that is not valid JSON was forwarded upstream but recorded as `{}`. It is now recorded as `{"_unparsed_body": "<first 500 chars>"}`, so the evidence list and `count_mentions` see what was actually sent.
+- Docs: `_check_upstream` documents its residual risk (the link-local check only covers literal IP hosts; RFC1918 over https stays allowed by design), and the recall grader documents the speaker-prefix strip edge (a reply starting "Note: " loses its first word; a regrade over the committed runs changed nothing).
+- Correction: the v1.4.15 heading date is the UTC date of the tag commit; the tag was created 2026-12-09 +0800.
+- 7 new tests. 104 unit tests passing.
+
 ## v1.4.15 (2026-12-08)
 Docs, metadata and hygiene.
 - Package version moves from 1.4.9 to the release version in `pyproject.toml` and `agentamnesia/__init__.py` (it had been stale since v1.4.9). A new test keeps both equal to the latest CHANGELOG heading.
