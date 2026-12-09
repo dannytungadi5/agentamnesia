@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.4.17 (2026-12-09)
+Second-round review follow-ups; the committed results (audit baseline, expected table, recall data) are unchanged.
+- `recall`: resume no longer crashes with AttributeError when `recall-home.json` holds valid JSON that is not an object (a list, a bare string, a number); it is treated like a corrupt pointer and a fresh home is made.
+- `recall`: a failed setup was persisted as if it succeeded: thread mode then ran without a thread id and silently measured session behavior labelled "thread". The run now deletes the bad setup state and exits, asking for a re-run.
+- `env`: a timed-out `openminion setup` leaked its fresh home (a timeout raises before the returncode check, so it bypassed the failed-setup cleanup and the audit sweep). The home is removed and a `RuntimeError` raised.
+- `probes`: the daemon cleanup imported psutil unguarded (it comes in transitively via the SDK and is pinned in requirements.txt, but is not a direct dependency). Without psutil the cleanup is now a no-op instead of failing the run.
+- `watch`: the `_semver_key` unparseable-version warning printed twice per run (the key is computed in both the outcome and exit paths); it now warns once per value.
+- `watch`: the "known" probe id list in the `--simulate-change` usage error sorted lexically (P1, P10, P2, ...); it now sorts naturally.
+- `watch`: a `--simulate-change` id that is known but produced no result row flipped nothing and reported an all-match as if nothing happened; it now exits 6 with a message.
+- `watch`: a probe missing from the baseline was excluded from the match count with no notice (double-subtracted once it also surfaced as a change). A stderr warning now names such probes.
+- Docs: the README daemon-cleanup note now states the sweep is best effort and SIGTERM only (10 s wait, never SIGKILL), and that on a shared machine a daemon another process starts during the run window is stopped too.
+- 8 new tests. 112 unit tests passing.
+
 ## v1.4.16 (2026-12-09)
 Code review follow-ups; the committed results (audit baseline, expected table, recall data) are unchanged.
 - `recall`: resume no longer crashes with a traceback when the saved `recall-home.json` points at a home the OS already cleaned (temp dirs do not survive reboots); it falls back to a fresh home. A corrupt pointer file is handled the same way.

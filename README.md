@@ -36,6 +36,8 @@ Known limitation: the capture server buffers full upstream responses, so streami
 
 The SDK auto-starts `openminion daemon serve` (port 18789) on the first `Agent` use and never stops it; one daemon serves every probe of a run. `audit` and `watch` stop daemons spawned during the run when it ends (a daemon that was already running is left alone) and sweep the empty home skeleton a lingering daemon re-creates after the per-probe cleanup. A live `recall` run keeps its home for resume, so one daemon can outlive it until the next run or a manual `openminion daemon stop`.
 
+This daemon cleanup is best effort and SIGTERM only (10 s wait, never SIGKILL), and it keys on "spawned during the run", not on ownership: on a shared machine, a daemon another process starts while a run is in flight is stopped too. On shared machines prefer `openminion daemon stop` after a run instead of relying on the sweep.
+
 ## Quick start
 
 ```bash
