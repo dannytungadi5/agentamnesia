@@ -16,7 +16,7 @@ All findings below reproduce on the released 0.1.25 except the `memctl` issue, w
 - Auto-memory stores decision records, not user facts.
 - Already fixed in 0.1.24 and kept as regression checks: expiry on read and GC with timezone offsets (#824, #677). Duplicate inbound storage (reported as 5x) did not reproduce.
 
-Version scope: the deterministic audit and the unit tests were re-run on 0.1.25. The scripts in `examples/` and the memory-backend rows in `docs/BUILDING_BLOCKS_TESTED.md` record 0.1.24 results; no 0.1.25 re-run of them is recorded in this repo.
+Version scope: the deterministic audit and the unit tests were re-run on 0.1.25. The scripts in `examples/` and the memory-backend rows in `docs/BUILDING_BLOCKS_TESTED.md` record 0.1.24 results; no 0.1.25 re-run of them is recorded in this repo. OpenMinion 0.1.26 was released on 2026-12-10; nothing in this repo has been re-run against it, so 0.1.25 stays the verification baseline.
 
 Details: [docs/BUILDING_BLOCKS_TESTED.md](docs/BUILDING_BLOCKS_TESTED.md), [docs/WHAT_WE_LEARNED.md](docs/WHAT_WE_LEARNED.md), [docs/SDK_WORKFLOW.md](docs/SDK_WORKFLOW.md).
 
@@ -106,7 +106,7 @@ A local capture server sits between OpenMinion and the model and counts how many
 | Scored recall (30 questions, facts/corrections/traps) | yes, two modes on deepseek-v4-flash; glm and kimi thread mode only, small samples | no | no |
 | Memory records (expiry, GC, memctl, scopes, auto-memory content) | yes | partially (memory block) | no |
 | session_id vs thread_id | yes (also covered by MinionProbe #324/#541 and Minionbench Ops) | yes | yes |
-| Upstream impact | 6 issues filed (#941, #943, #944, #950, #952, #954); 10 PRs opened (#942, #945, #946, #951, #953, #955, #1040, #1041, #1056, #1058) - 5 merged, 2 closed, 3 open | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
+| Upstream impact | 6 issues filed (#941, #943, #944, #950, #952, #954); 11 PRs opened (#942, #945, #946, #951, #953, #955, #1040, #1041, #1056, #1058, #1079) - 6 merged, 2 closed, 3 open | 44 issues filed, 54 fix PRs merged | fix proposals in docs |
 
 Session resumption overlap is acknowledged: MinionProbe (#324, #541) and Minionbench Ops both cover it. AgentAmnesia's distinct parts are the payload-per-request proof, the scored corrections/traps recall, and the memory-record tests.
 
